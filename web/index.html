@@ -37,6 +37,7 @@
     <div class="stage-col">
       <div id="stage">
         <video id="video" playsinline hidden></video>
+        <canvas id="still" hidden></canvas>
         <img id="image" alt="Imagen cargada" hidden>
         <div id="box" tabindex="0" role="group" aria-label="Recorte de la imagen. Muévelo con las flechas.">
           <button type="button" data-dir="0,-1" aria-label="Borde de arriba"></button>
@@ -53,8 +54,17 @@
     </div>
 
     <div class="controls">
+      <fieldset id="motion">
+        <legend>Tipo de sticker</legend>
+        <div class="choices">
+          <label><input type="radio" name="motion" value="video" checked><span>Con movimiento</span></label>
+          <label><input type="radio" name="motion" value="still"><span>Imagen fija</span></label>
+        </div>
+        <label id="frame-row" hidden>Elige la imagen <input id="frame" type="range" min="0" step="0.05"></label>
+      </fieldset>
+
       <fieldset id="trim">
-        <legend>Fragmento <output id="length"></output></legend>
+        <legend><span id="trim-title">Fragmento</span> <output id="length"></output></legend>
         <div id="timeline">
           <div id="strip"></div>
           <div id="shade-l" class="shade"></div>
@@ -69,7 +79,7 @@
           <label>Final <input id="n-end" type="number" min="0" step="0.1"></label>
           <button id="play" type="button">Reproducir fragmento</button>
         </div>
-        <p class="note">Máximo 10 segundos.</p>
+        <p id="trim-note" class="note"></p>
       </fieldset>
 
       <fieldset>
@@ -90,18 +100,26 @@
   <section id="results" aria-labelledby="results-title" hidden>
     <h2 id="results-title" tabindex="-1">Listo</h2>
     <div class="cards">
+      <article id="video-card">
+        <div class="checker"><video id="out-video" controls loop playsinline></video></div>
+        <h3 id="video-title">Video con sonido</h3>
+        <p id="video-info" class="note"></p>
+        <div class="row"><a id="dl-video" class="btn" download>Descargar video</a><button id="sh-video" type="button" hidden>Compartir</button></div>
+        <p class="note">Pásalo al celular. En WhatsApp abre los stickers, toca Crear, elige este video y activa su sonido.</p>
+      </article>
+      <article id="parts-card">
+        <div class="checker"><img id="out-photo" alt="Imagen elegida"></div>
+        <h3>Foto y sonido por separado</h3>
+        <audio id="out-sound" controls></audio>
+        <div class="row"><a id="dl-photo" class="btn" download>Descargar foto</a><button id="sh-photo" type="button" hidden>Compartir foto</button></div>
+        <div class="row"><a id="dl-sound" class="btn" download>Descargar sonido</a><button id="sh-sound" type="button" hidden>Compartir sonido</button></div>
+        <p class="note">Prueba esta opción si WhatsApp corta el video a 5 segundos. Crea el sticker con la foto y añade el archivo de sonido desde el editor.</p>
+      </article>
       <article>
         <div class="checker"><img id="out-sticker" alt="Sticker creado"></div>
         <h3>Sticker sin sonido</h3>
         <p id="sticker-info" class="note"></p>
-        <div class="row"><a id="dl-sticker" class="btn" download>Descargar</a><button id="sh-sticker" type="button" hidden>Compartir</button></div>
-      </article>
-      <article id="video-card">
-        <div class="checker"><video id="out-video" controls loop playsinline></video></div>
-        <h3>Video con sonido</h3>
-        <p id="video-info" class="note"></p>
-        <div class="row"><a id="dl-video" class="btn" download>Descargar</a><button id="sh-video" type="button" hidden>Compartir</button></div>
-        <p class="note">Pásalo al celular. En WhatsApp abre los stickers, toca Crear, elige este video y activa su sonido.</p>
+        <div class="row"><a id="dl-sticker" class="btn" download>Descargar sticker</a><button id="sh-sticker" type="button" hidden>Compartir</button></div>
       </article>
       <p id="no-audio" class="note" hidden>Este archivo no tiene sonido, así que solo hay sticker.</p>
     </div>

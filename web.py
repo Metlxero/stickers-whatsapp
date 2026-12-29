@@ -36,6 +36,7 @@ MAX_ITEMS = 6
 MIN_SECONDS = 0.5
 STRIP_FRAMES = 12
 VIDEO_SIDE = 720
+SOUND_SECONDS = 9.9   # el códec añade unas centésimas y WhatsApp rechaza más de 10 s
 # Lo que Safari, Chrome y Firefox reproducen sin convertir
 PLAYABLE = {("mp4", "h264"), ("mov", "h264"), ("m4v", "h264"), ("webm", "vp8"), ("webm", "vp9")}
 
@@ -214,28 +215,93 @@ def make_video(item, start, end, box, dst):
     )
 
 
+def make_photo(item, frame, box, dst):
+    """Guarda en PNG el fotograma elegido, ya recortado."""
+    src, in_args, _, _, _, fmt, _ = item["meta"]
+    vf = ["-vf", sticker.crop_box_filter(box)] if box else []
+    for t in (frame, max(0.0, frame - 0.5), 0.0):   # el sonido puede durar más que la imagen
+        seek = ["-ss", f"{t:.3f}"]
+        if fmt in ("webp_anim", "gif", "apng", "ffconcat"):
+            source = [*in_args, "-i", src, *seek]
+        else:
+            source = [*seek, *in_args, "-i", src]
+        run_ffmpeg([*source, "-map", "0:V:0", *vf, "-frames:v", "1", dst], "No se pudo leer ese fotograma.")
+        if os.path.isfile(dst):
+            return
+    raise UserError("No se pudo leer ese fotograma. Elige otro.")
+
+
+def make_sound(item, start, end, dst):
+    """M4A con las reglas de WhatsApp: menos de 256 KB y sin lista de edición."""
+    run_ffmpeg(
+        ["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", item["path"], "-map", "0:a:0",
+         "-ac", "1", "-c:a", "aac", "-b:a", "96k", "-use_editlist", "0", "-map_metadata", "-1", dst],
+        "No se pudo extraer el sonido.",
+    )
+
+
+def make_still_video(photo, sound, seconds, dst):
+    """MP4 con la imagen quieta y el sonido elegido."""
+    run_ffmpeg(
+        ["-loop", "1", "-framerate", "10", "-i", photo, "-i", sound, "-t", f"{seconds:.3f}",
+         "-vf", f"scale={VIDEO_SIDE}:{VIDEO_SIDE}:force_original_aspect_ratio=decrease:"
+                "force_divisible_by=2:flags=lanczos,setsar=1,format=yuv420p",
+         "-c:v", "libx264", "-tune", "stillimage", "-crf", "18", "-c:a", "copy",
+         "-map_metadata", "-1", "-movflags", "+faststart", dst],
+        "No se pudo crear el video con la imagen fija.",
+    )
+
+
 def make(item, body):
     start, end, box = read_request(item, body)
-    version = secrets.token_hex(4)
-    webp = os.path.join(item["dir"], f"sticker-{version}.webp")
-    with CONVERT_LOCK, tempfile.TemporaryDirectory(dir=item["dir"]) as tmp:
+    still = item["animated"] and body.get("still") is True
+    if still:
         try:
-            sticker.convert(item["path"], webp, tmp, start=start,
-                            max_duration=(end - start) if item["animated"] else sticker.MAX_SECONDS,
-                            crop_box=box, source_meta=item["meta"])
+            frame = float(body.get("frame") or 0)
+        except (TypeError, ValueError):
+            frame = -1.0
+        if not 0 <= frame <= item["duration"]:
+            raise UserError("Ese fotograma se sale del video.")
+    version = secrets.token_hex(4)
+    result = {}
+
+    def output(kind, ext, ctype):
+        """Reserva un archivo de salida; se publica cuando ya está creado."""
+        path = os.path.join(item["dir"], f"{kind}-{version}.{ext}")
+        return path, lambda **extra: (
+            item["files"].__setitem__(f"{kind}-{version}", (path, ctype)),
+            result.__setitem__(kind, {"file": f"{kind}-{version}", "bytes": os.path.getsize(path), **extra}))
+
+    with CONVERT_LOCK, tempfile.TemporaryDirectory(dir=item["dir"]) as tmp:
+        source, options = item["path"], {"start": start, "crop_box": box, "source_meta": item["meta"]}
+        if item["animated"]:
+            options["max_duration"] = end - start
+        if still:
+            source, publish = output("photo", "png", "image/png")
+            make_photo(item, frame, box, source)
+            publish()
+            options = {}
+        webp, publish = output("sticker", "webp", "image/webp")
+        try:
+            sticker.convert(source, webp, tmp, **options)
         except SystemExit as e:
             print(e, file=sys.stderr)
             raise UserError("No se pudo crear el sticker con ese fragmento. Prueba uno más corto.") from None
         info = sticker.inspect_webp(webp) or {}
-        item["files"][f"sticker-{version}"] = (webp, "image/webp")
-        result = {"sticker": {"file": f"sticker-{version}", "bytes": os.path.getsize(webp),
-                              "seconds": round(info.get("duration_s") or 0, 2),
-                              "animated": bool(info.get("animated"))}, "video": None}
+        publish(seconds=round(info.get("duration_s") or 0, 2), animated=bool(info.get("animated")))
+
         if item["audio"]:
-            mp4 = os.path.join(item["dir"], f"video-{version}.mp4")
-            make_video(item, start, end, box, mp4)
-            item["files"][f"video-{version}"] = (mp4, "video/mp4")
-            result["video"] = {"file": f"video-{version}", "bytes": os.path.getsize(mp4)}
+            if still:
+                sound, publish = output("sound", "m4a", "audio/mp4")
+                end = min(end, start + SOUND_SECONDS)
+                make_sound(item, start, end, sound)
+                publish()
+            mp4, publish = output("video", "mp4", "video/mp4")
+            if still:
+                make_still_video(source, sound, end - start, mp4)
+            else:
+                make_video(item, start, end, box, mp4)
+            publish()
     return result
 
 

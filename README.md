@@ -20,10 +20,16 @@ python3 web.py
 Para tenerla como aplicación en el Dock, ejecuta `./launcher/crear-app.sh`. Necesita las herramientas de Apple (`xcode-select --install`) y se instala en Aplicaciones. Repítelo si mueves la carpeta del proyecto.
 
 1. Pega un enlace de TikTok o suelta un archivo.
-2. Elige el fragmento, de hasta 10 segundos, y recorta la imagen arrastrando sus bordes.
-3. Descarga el sticker sin sonido y, si el original tiene audio, un video corto con sonido.
+2. Elige si quieres movimiento o una imagen fija.
+3. Marca el fragmento, de hasta 10 segundos, y recorta la imagen arrastrando sus bordes.
+4. Descarga el resultado:
 
-El archivo de un sticker no puede llevar audio. Para tener un sticker con sonido, pasa el video corto al celular y créalo desde WhatsApp, si tu versión ya incluye esa función.
+| Tipo | Archivos |
+| --- | --- |
+| Con movimiento | Video con sonido y sticker animado sin sonido |
+| Imagen fija | Video de imagen fija con sonido, foto y sonido por separado, y sticker estático sin sonido |
+
+El archivo de un sticker no puede llevar audio. Para tener un sticker con sonido, pasa el video, o la foto y el sonido, al celular y créalo desde WhatsApp, si tu versión ya incluye esa función. Al crearlo con un video, WhatsApp puede limitarlo a 5 segundos.
 
 La página solo se abre en tu computadora y borra los archivos temporales al cerrarse.
 

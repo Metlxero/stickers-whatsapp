@@ -7,6 +7,9 @@ let item = null;          // lo que devolvió el servidor
 let start = 0, end = 0;   // fragmento, en segundos
 let crop = null;          // {x, y, w, h} en fracciones; siempre existe mientras hay algo abierto
 let square = false;       // mantener el recorte cuadrado
+let still = false;        // imagen fija con sonido
+let frame = 0;            // segundo del fotograma elegido
+let grabbing = false;     // esperando a que el video llegue a ese fotograma
 let looping = false;
 let loadToken = 0;        // descarta respuestas de una carga anterior
 
@@ -78,7 +81,7 @@ addEventListener('drop', (e) => {
 $('reset').addEventListener('click', () => {
   stop();
   video.removeAttribute('src'); video.load();
-  $('out-video').removeAttribute('src'); $('out-video').load();
+  for (const id of ['out-video', 'out-sound']) { $(id).removeAttribute('src'); $(id).load(); }
   for (const id of ['editor', 'results', 'reset']) $(id).hidden = true;
   $('intake').hidden = false;
   $('link').value = '';
@@ -93,16 +96,19 @@ function openEditor(data) {
   $('author').textContent = data.author ? `Video de @${data.author} en TikTok` : '';
   say('make-status', '');
 
-  video.hidden = $('trim').hidden = !data.animated;
+  video.hidden = $('trim').hidden = $('motion').hidden = !data.animated;
   image.hidden = data.animated;
   if (data.animated) {
     video.src = fileUrl('vista');
     $('strip').style.backgroundImage = `url(${fileUrl('tira')})`;
-    for (const id of ['r-start', 'r-end', 'n-start', 'n-end']) $(id).max = data.duration;
+    for (const id of ['r-start', 'r-end', 'n-start', 'n-end', 'frame']) $(id).max = data.duration;
     start = 0;
     end = Math.min(data.duration, MAX);
     drawTrim();
+    document.querySelector('[name=motion][value=video]').checked = true;
+    setStill(false);
   } else {
+    $('still').hidden = true;
     image.src = fileUrl('vista');
   }
   resetCrop();
@@ -134,12 +140,49 @@ function drawTrim() {
   $('length').textContent = `${secs(end - start)} s`;
 }
 function seek(t) {
+  if (still && !looping) return;   // el lienzo ya muestra el fotograma elegido
   video.currentTime = Math.min(t, Math.max(0, item.duration - 0.05));
 }
 $('r-start').addEventListener('input', (e) => setStart(+e.target.value));
 $('r-end').addEventListener('input', (e) => setEnd(+e.target.value));
 $('n-start').addEventListener('change', (e) => setStart(+e.target.value || 0));
 $('n-end').addEventListener('change', (e) => setEnd(+e.target.value || 0));
+
+/* Imagen fija: un lienzo tapa el video, que sigue debajo para dar el sonido */
+function setStill(on) {
+  stop();
+  still = on;
+  $('frame-row').hidden = !on;
+  $('still').hidden = true;
+  $('trim-title').textContent = on ? 'Sonido' : 'Fragmento';
+  $('trim-note').textContent = on || !item.audio ? 'Máximo 10 segundos.'
+    : 'Máximo 10 segundos. Al crear el sticker con sonido, WhatsApp puede dejar solo 5.';
+  $('play').hidden = on && !item.audio;
+  if (on) setFrame(video.currentTime);
+}
+function setFrame(t) {
+  stop();
+  frame = clamp(t, 0, Math.max(0, item.duration - 0.05));
+  $('frame').value = frame;
+  $('frame').setAttribute('aria-valuetext', `segundo ${secs(frame)}`);
+  $('still').hidden = true;
+  grabbing = true;
+  if (Math.abs(video.currentTime - frame) < 0.001 && !video.seeking && video.readyState >= 2) grab();
+  else video.currentTime = frame;
+}
+function grab() {
+  if (!still || !grabbing || Math.abs(video.currentTime - frame) > 0.05) return;
+  const canvas = $('still');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  canvas.hidden = grabbing = false;
+}
+video.addEventListener('seeked', grab);
+$('frame').addEventListener('input', (e) => setFrame(+e.target.value));
+for (const radio of document.querySelectorAll('[name=motion]')) {
+  radio.addEventListener('change', () => setStill(radio.value === 'still'));
+}
 
 /* Reproducir solo el fragmento, en bucle */
 function stop() {
@@ -149,6 +192,7 @@ function stop() {
 }
 $('play').addEventListener('click', async () => {
   if (looping) return stop();
+  if (still && grabbing) return;
   looping = true;
   $('play').textContent = 'Pausar';
   seek(start);
@@ -253,9 +297,9 @@ $('make').addEventListener('click', async () => {
   const current = item, asked = end - start;
   stop();
   $('make').disabled = $('reset').disabled = true;
-  say('make-status', 'Creando el sticker. Los fragmentos largos tardan más…');
+  say('make-status', still ? 'Creando el sticker…' : 'Creando el sticker. Los fragmentos largos tardan más…');
   try {
-    const out = await post(`/api/items/${current.id}/make`, JSON.stringify({ start, end, crop: isFull() ? null : crop }));
+    const out = await post(`/api/items/${current.id}/make`, JSON.stringify({ start, end, crop: isFull() ? null : crop, still, frame }));
     say('make-status', '');
     showResults(out, asked);
   } catch (e) {
@@ -265,7 +309,7 @@ $('make').addEventListener('click', async () => {
   }
 });
 
-function showResults({ sticker, video: clip }, asked) {
+function showResults({ sticker, video: clip, photo, sound }, asked) {
   $('results').hidden = false;
   $('out-sticker').src = fileUrl(sticker.file);
   $('sticker-info').textContent = !sticker.animated ? kb(sticker.bytes)
@@ -273,11 +317,19 @@ function showResults({ sticker, video: clip }, asked) {
       ? `. Pediste ${secs(asked)}, pero no cabían en los 500 KB de WhatsApp. Un fragmento más corto o un recorte ayudan.` : '');
   offer('sticker', sticker.file, 'sticker.webp', 'image/webp');
   $('video-card').hidden = !clip;
-  $('no-audio').hidden = !!clip || !sticker.animated;
+  $('parts-card').hidden = !(photo && sound);
+  $('no-audio').hidden = !!clip || !item.animated;
   if (clip) {
     $('out-video').src = fileUrl(clip.file);
-    $('video-info').textContent = kb(clip.bytes);
-    offer('video', clip.file, 'sticker-con-sonido.mp4', 'video/mp4');
+    $('video-title').textContent = photo ? 'Video de imagen fija con sonido' : 'Video con sonido';
+    $('video-info').textContent = `${kb(clip.bytes)}, ${secs(asked)} segundos`;
+    offer('video', clip.file, photo ? 'imagen-con-sonido.mp4' : 'sticker-con-sonido.mp4', 'video/mp4');
+  }
+  if (photo && sound) {
+    $('out-photo').src = fileUrl(photo.file);
+    $('out-sound').src = fileUrl(sound.file);
+    offer('photo', photo.file, 'foto-sticker.png', 'image/png');
+    offer('sound', sound.file, 'sonido-sticker.m4a', 'audio/mp4');
   }
   $('results-title').focus({ preventScroll: true });
   $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
