@@ -61,8 +61,20 @@ sleep 4
 ID=$(adb shell content query --uri content://media/external/video/media --projection _id | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
 echo "Video $ID"; [ -n "$ID" ]
 abrir_video; foto 4-editor
+# La vista previa se mueve sola: el centro de la imagen cambia entre capturas
+centro() { ffmpeg -loglevel error -i "resultados/$1.png" -vf crop=iw/4:ih/8:iw*3/8:ih/4 -f md5 -; }
+sleep 1; foto 4b-editor; sleep 1; foto 4c-editor
+[ "$(centro 4-editor)" != "$(centro 4b-editor)" ]; [ "$(centro 4b-editor)" != "$(centro 4c-editor)" ]
+# Al arrastrar la barra cambia el fragmento y el video sigue en marcha
+read -r X1 Y1 X2 Y2 <<< "$(pantalla | tr '>' '\n' | grep -m1 'content-desc="Fragmento' | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')"
+adb shell input swipe $((X1 + (X2 - X1) * 3 / 10)) $(((Y1 + Y2) / 2)) $((X1 + (X2 - X1) * 7 / 10)) $(((Y1 + Y2) / 2)) 600
+esperar "Del segundo 2"; sleep 1; foto 4d-arrastrada; sleep 1; foto 4e-arrastrada
+[ "$(centro 4d-arrastrada)" != "$(centro 4e-arrastrada)" ]
 ANTES=$(animados)
-adb shell input swipe 540 1900 540 700 400; sleep 1; foto 5-editor-abajo
+adb shell input swipe 540 1900 540 700 400; sleep 1
+tocar "Escuchar"; esperar "Silenciar"; foto 5-editor-abajo
+tocar "Con movimiento"; esperar "Cambiar sonido"; foto 5b-fija
+tocar "Imagen fija"; esperar "Con movimiento"; esperar "Escuchar"; sleep 1; foto 5c-otra-vez
 tocar "Crear sticker"; sleep 2; foto 6-creando
 for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 [ "$(animados)" -gt "$ANTES" ]

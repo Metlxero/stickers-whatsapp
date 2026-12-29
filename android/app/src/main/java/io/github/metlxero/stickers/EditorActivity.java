@@ -9,8 +9,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,10 +29,11 @@ public final class EditorActivity extends Activity {
     private final ExecutorService trabajo = Executors.newSingleThreadExecutor();
     private final Handler pantalla = new Handler(Looper.getMainLooper());
     private Uri origen, sonido;
-    private boolean esVideo, fija, bajando;
+    private boolean esVideo, fija, bajando, ocupado, conSonido, visible;
     private Bitmap cuadro;
-    private int pedidoCuadro;
-    private MediaPlayer reproductor;
+    private int pedidoCuadro, ultimoInicio;
+    private MediaPlayer reproductor;   // el sonido de una imagen fija
+    private Previa previa;             // el video con movimiento
 
     private LinearLayout columna;
     private RecorteView recorte;
@@ -69,16 +72,21 @@ public final class EditorActivity extends Activity {
         int m = Ui.dp(this, 20);
         l.setPadding(m, m, m, m * 2);
         Ui.poner(l, Ui.texto(this, "Nuevo sticker", 26, Ui.TINTA, true), 4);
-        recorte = new RecorteView(this);
+        FrameLayout vista = new FrameLayout(this);
+        TextureView video = new TextureView(this);
+        previa = new Previa(video, si -> recorte.sobreVideo(si));
+        recorte = new RecorteView(this, previa::marco);
+        vista.addView(video);
+        vista.addView(recorte);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Ui.dp(this, 340));
         p.topMargin = Ui.dp(this, 12);
-        l.addView(recorte, p);
+        l.addView(vista, p);
 
         LinearLayout fila = new LinearLayout(this);
         fila.addView(Ui.boton(this, "Cuadrado", false, v -> recorte.cuadrado()), mitad(0));
         fila.addView(Ui.boton(this, "Quitar recorte", false, v -> recorte.todo()), mitad(8));
         Ui.poner(l, fila, 8);
-        tipo = Ui.boton(this, "", false, v -> { fija = !fija; textos(); });
+        tipo = Ui.boton(this, "", false, v -> { callar(); fija = !fija; textos(); });
         Ui.poner(l, tipo, 8);
 
         tiempo = Ui.texto(this, "", 16, Ui.TINTA, true);
@@ -178,13 +186,26 @@ public final class EditorActivity extends Activity {
                 pantalla.post(() -> { sonido = suena ? origen : null; ocupado(false, ""); tramo.total(total); textos(); });
             });
         }
+        if (seMueve()) animar(); else previa.parar();
+    }
+
+    private boolean seMueve() { return esVideo && !fija && (sonido == null || sonido.equals(origen)); }
+
+    /** Con movimiento, el fragmento se ve en bucle tal como quedará. */
+    private void animar() {
+        if (visible && seMueve() && !ocupado) previa.ver(origen, tramo.inicio(), tramo.fin(), conSonido);
     }
 
     private void cambio(int inicio, int fin, boolean soltado) {
         tiempo.setText(String.format(Locale.getDefault(), "Del segundo %.1f al %.1f (dura %.1f)",
                 inicio / 1000f, fin / 1000f, (fin - inicio) / 1000f));
-        if (!soltado) return;
-        callar();
+        int visto = inicio != ultimoInicio ? inicio : fin;
+        ultimoInicio = inicio;
+        if (!soltado) {
+            if (seMueve()) previa.mostrar(visto); else callar();
+            return;
+        }
+        if (seMueve()) animar(); else callar();
         boolean delVideo = esVideo && (sonido == null || sonido.equals(origen));
         if (!delVideo) return;
         int pedido = ++pedidoCuadro;
@@ -200,6 +221,12 @@ public final class EditorActivity extends Activity {
     }
 
     private void escuchar() {
+        if (seMueve()) {
+            conSonido = !conSonido;
+            escuchar.setText(conSonido ? "Silenciar" : "Escuchar");
+            animar();
+            return;
+        }
         if (reproductor != null) { callar(); return; }
         try {
             reproductor = new MediaPlayer();
@@ -221,6 +248,7 @@ public final class EditorActivity extends Activity {
         pantalla.removeCallbacks(parar);
         if (reproductor != null) reproductor.release();
         reproductor = null;
+        conSonido = false;
         escuchar.setText("Escuchar");
     }
 
@@ -256,6 +284,7 @@ public final class EditorActivity extends Activity {
 
     private void crear() {
         callar();
+        previa.parar();
         ocupado(true, "Creando… 0 %");
         int inicio = tramo.inicio(), fin = tramo.fin();
         RectF r = recorte.recorte();
@@ -277,12 +306,17 @@ public final class EditorActivity extends Activity {
                 });
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 String motivo = e instanceof IOException ? e.getMessage() : "Prueba con un fragmento más corto";
-                pantalla.post(() -> ocupado(false, "No se pudo crear. " + motivo + "."));
+                pantalla.post(() -> {
+                    if (isDestroyed()) return;
+                    ocupado(false, "No se pudo crear. " + motivo + ".");
+                    animar();
+                });
             }
         });
     }
 
     private void ocupado(boolean si, String texto) {
+        ocupado = si;
         estado.setText(texto);
         for (View v : new View[]{crear, tipo, escuchar, cambiarSonido, tramo}) Ui.activar(v, !si);
         recorte.setEnabled(!si);
@@ -297,9 +331,18 @@ public final class EditorActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        animar();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
+        visible = false;
         callar();
+        previa.parar();
     }
 
     @Override

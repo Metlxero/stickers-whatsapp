@@ -15,15 +15,22 @@ final class RecorteView extends View {
     private final RectF recorte = new RectF(0, 0, 1, 1);
     private final RectF marco = new RectF();
     private final Paint pincel = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private boolean izq, arr, der, aba, mover;
+    private boolean izq, arr, der, aba, mover, sobreVideo;
     private float ultX, ultY;
+    private final Medida medida;
 
-    RecorteView(Context c) {
+    interface Medida { void es(RectF marco); }
+
+    /** `medida` avisa del sitio que ocupa la imagen, para poner el video justo detrás. */
+    RecorteView(Context c, Medida medida) {
         super(c);
+        this.medida = medida;
         setContentDescription("Imagen del sticker. Arrastra los bordes para recortar");
     }
 
-    void imagen(Bitmap b) { imagen = b; invalidate(); }
+    void imagen(Bitmap b) { imagen = b; medir(); }
+    /** Con el video detrás solo se dibuja el recorte. */
+    void sobreVideo(boolean si) { sobreVideo = si; invalidate(); }
     RectF recorte() { return new RectF(recorte); }
     void todo() { recorte.set(0, 0, 1, 1); invalidate(); }
 
@@ -38,13 +45,22 @@ final class RecorteView extends View {
     private float y(float v) { return marco.top + v * marco.height(); }
 
     @Override
-    protected void onDraw(Canvas c) {
-        if (imagen == null) return;
+    protected void onSizeChanged(int w, int h, int antesW, int antesH) { medir(); }
+
+    private void medir() {
+        if (imagen == null || getWidth() == 0) return;
         float m = Ui.dp(getContext(), 14);
         float e = Math.min((getWidth() - 2 * m) / imagen.getWidth(), (getHeight() - 2 * m) / imagen.getHeight());
         float w = imagen.getWidth() * e, h = imagen.getHeight() * e;
         marco.set((getWidth() - w) / 2, (getHeight() - h) / 2, (getWidth() + w) / 2, (getHeight() + h) / 2);
-        c.drawBitmap(imagen, null, marco, pincel);
+        medida.es(marco);
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (imagen == null) return;
+        if (!sobreVideo) c.drawBitmap(imagen, null, marco, pincel);
         float l = x(recorte.left), t = y(recorte.top), r = x(recorte.right), b = y(recorte.bottom);
         pincel.setStyle(Paint.Style.FILL);
         pincel.setColor(0xA6000000);
