@@ -1,23 +1,33 @@
 # Stickers para WhatsApp
 
-Convierte videos, fotos, GIF y enlaces de TikTok en stickers de 512x512 para WhatsApp. Funciona en macOS, con una página local o desde la terminal.
+Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con una página que se abre en tu propia computadora. Funciona en Windows y en macOS.
 
-## Requisitos
+## Instalar
 
-- Python 3
-- ffmpeg con WebP: `brew install ffmpeg-full` (la versión `ffmpeg` de Homebrew puede no incluirlo)
-- Para los enlaces de TikTok: `brew install yt-dlp`
-- Opcional: `pillow`, para leer algunos WebP animados
+En GitHub pulsa **Code** y luego **Download ZIP**. Después:
 
-## Página local
+### Windows (10 u 11, de 64 bits)
 
-Haz doble clic en `abrir.command` o ejecuta:
+1. Haz clic derecho en el ZIP y elige **Extraer todo**.
+2. En la carpeta nueva, haz doble clic en **Instalar en Windows**.
+3. Si aparece «Windows protegió su PC», pulsa **Más información** y **Ejecutar de todas formas**.
+4. Al terminar, abre **Stickers WhatsApp** desde el escritorio. Para apagarlo, cierra su ventana negra.
 
-```bash
-python3 web.py
-```
+No pide permisos de administrador. Descarga unos 150 MB y lo guarda todo en `%LOCALAPPDATA%\Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y los accesos directos del escritorio y del menú Inicio.
 
-Para tenerla como aplicación en el Dock, ejecuta `./launcher/crear-app.sh`. Necesita las herramientas de Apple (`xcode-select --install`) y se instala en Aplicaciones. Repítelo si mueves la carpeta del proyecto.
+### Mac (macOS 14 o posterior)
+
+1. Abre el ZIP y haz doble clic en **Instalar en Mac**.
+2. Si macOS lo bloquea, ve a Ajustes del Sistema, **Privacidad y seguridad**, y pulsa **Abrir igualmente**.
+3. Al terminar, abre **Stickers WhatsApp** desde Aplicaciones.
+
+Si falta [Homebrew](https://brew.sh), lo instala y pide la contraseña de la Mac. La primera vez puede tardar varios minutos.
+
+### Actualizar
+
+Descarga el ZIP otra vez y repite la instalación. Hazlo también si los enlaces de TikTok dejan de funcionar.
+
+## Usar
 
 1. Pega un enlace de TikTok o suelta un archivo.
 2. Elige si quieres movimiento o una imagen fija.
@@ -29,9 +39,23 @@ Para tenerla como aplicación en el Dock, ejecuta `./launcher/crear-app.sh`. Nec
 | Con movimiento | Video con sonido y sticker animado sin sonido |
 | Imagen fija | Video de imagen fija con sonido, foto y sonido por separado, y sticker estático sin sonido |
 
-El archivo de un sticker no puede llevar audio. Para tener un sticker con sonido, pasa el video, o la foto y el sonido, al celular y créalo desde WhatsApp, si tu versión ya incluye esa función. Al crearlo con un video, WhatsApp puede limitarlo a 5 segundos.
+### Pasarlo a WhatsApp con sonido
+
+El archivo de un sticker no puede llevar audio, así que el sonido se añade en el celular:
+
+1. Pasa al celular el video con sonido.
+2. Ábrelo en una aplicación de paquetes, como [Stiko](https://apps.apple.com/us/app/stiko-stickers-for-whatsapp/id6801104260) en iPhone. En Android puede servir [Sound Sticker Maker](https://play.google.com/store/apps/details?id=de.loicezt.stickers), que todavía no hemos probado.
+3. Crea un paquete de al menos tres stickers y añádelo a WhatsApp.
+
+Con Stiko, el sticker conservó 9 segundos de sonido. El editor de WhatsApp lo recortó a unos 5.
 
 La página solo se abre en tu computadora y borra los archivos temporales al cerrarse.
+
+## Desarrollo
+
+Para usarlo sin instalar hacen falta Python 3, ffmpeg con WebP (en macOS, `brew install ffmpeg-full`) y yt-dlp para los enlaces. Ejecuta `python3 web.py`, o haz doble clic en `abrir.command` en macOS. `./launcher/crear-app.sh` crea la aplicación de Mac a partir de esta carpeta; repítelo si la mueves.
+
+`tests/prueba_instalacion.py` comprueba una copia instalada, y GitHub Actions la ejecuta en Windows y macOS.
 
 ## Terminal
 

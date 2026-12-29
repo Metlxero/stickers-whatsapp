@@ -28,7 +28,7 @@ async function post(url, body) {
   try {
     res = await fetch(url, { method: 'POST', body });
   } catch {
-    throw new Error('No hay conexión con el programa. Comprueba que siga abierto en Terminal.');
+    throw new Error('No hay conexión con el programa. Ciérralo y vuelve a abrirlo.');
   }
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);

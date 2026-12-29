@@ -55,7 +55,9 @@ ANIM_EXT = {"webp", "awebp", "gif", "apng"}
 IMG_EXT = {"png", "jpg", "jpeg"}
 STATIC_CODECS = {"png", "mjpeg", "bmp", "tiff", "ppm", "pgm", "pam"}
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SEARCH_BIN_DIRS = (
+    os.path.join(BASE_DIR, "herramientas", "bin"),   # lo que descarga el instalador de Windows
     "/opt/homebrew/opt/ffmpeg-full/bin",
     "/opt/homebrew/bin",
     "/usr/local/bin",
@@ -73,8 +75,9 @@ STATIC_COVER_KEYS = ("origincover", "cover", "thumbnail", "poster")
 @functools.lru_cache(maxsize=None)
 def _find_bin(name):
     """Localiza un binario priorizando ffmpeg-full y rutas nativas de Apple Silicon sin alterar el sistema."""
+    filename = name + ".exe" if os.name == "nt" else name
     for d in SEARCH_BIN_DIRS:
-        candidate = os.path.join(d, name)
+        candidate = os.path.join(d, filename)
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return shutil.which(name)
@@ -526,14 +529,14 @@ def download_sticker(url, workdir):
     if block_reason:
         sys.exit(
             f"Error: {block_reason}\n"
-            "Descarga el video/sticker manualmente o instala yt-dlp ('brew install yt-dlp') "
+            "Descarga el video/sticker manualmente o instala yt-dlp "
             "y pásalo como archivo local."
         )
     if http_403_count > 0:
         sys.exit(
             "Error: TikTok bloqueó la descarga directa del video/sticker animado (HTTP 403/429). "
             "No se generó un sticker estático falso a partir de la miniatura.\n"
-            "Sugerencia: descarga el archivo localmente o instala 'yt-dlp' ('brew install yt-dlp')."
+            "Sugerencia: descarga el archivo localmente o instala yt-dlp."
         )
     sys.exit(
         "Error: No se encontró ningún video o sticker descargable en esa URL. "
@@ -552,7 +555,7 @@ def _ffmpeg_has_decoder(name):
         res = subprocess.run(
             [ffmpeg_bin, "-hide_banner", "-decoders"],
             capture_output=True,
-            text=True,
+            text=True, errors="replace",
             timeout=10,
         )
         return bool(re.search(rf"\b{re.escape(name)}\b", res.stdout))
@@ -568,7 +571,7 @@ def _ffmpeg_has_encoder(name):
         res = subprocess.run(
             [ffmpeg_bin, "-hide_banner", "-encoders"],
             capture_output=True,
-            text=True,
+            text=True, errors="replace",
             timeout=10,
         )
         return bool(re.search(rf"\b{re.escape(name)}\b", res.stdout))
@@ -647,7 +650,7 @@ def inspect_source(path, workdir, max_seconds=MAX_SECONDS):
         "-show_format", "-show_streams",
         os.path.abspath(path),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     if res.returncode != 0:
         err = (res.stderr or "").strip()[-500:]
         sys.exit(f"Error: El archivo no es un video o imagen válido.\n{err}")
@@ -692,7 +695,7 @@ def inspect_source(path, workdir, max_seconds=MAX_SECONDS):
             "-print_format", "json",
             os.path.abspath(path),
         ]
-        pkt_res = subprocess.run(pkt_cmd, capture_output=True, text=True)
+        pkt_res = subprocess.run(pkt_cmd, capture_output=True, text=True, errors="replace")
         if pkt_res.returncode == 0:
             try:
                 pinfo = json.loads(pkt_res.stdout or "{}")
@@ -808,7 +811,7 @@ def encode(
         cmd += ["-frames:v", "1"]
 
     cmd.append(os.path.abspath(dst))
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     if res.returncode != 0 or not os.path.isfile(dst):
         err = (res.stderr or "").strip()[-1200:]
         sys.exit(f"Error en FFmpeg durante la conversión a WebP:\n{err}")
@@ -848,7 +851,7 @@ def inspect_gif(path):
             os.path.abspath(path),
         ],
         capture_output=True,
-        text=True,
+        text=True, errors="replace",
     )
     if res.returncode == 0:
         try:
@@ -926,13 +929,13 @@ def encode_gif(
     tail_args = ["-loop", "0"] if animated else ["-frames:v", "1"]
 
     cmd_pal = _build_base_cmd() + ["-vf", palette_vf, "-an", "-sn"] + tail_args + [os.path.abspath(dst)]
-    res = subprocess.run(cmd_pal, capture_output=True, text=True)
+    res = subprocess.run(cmd_pal, capture_output=True, text=True, errors="replace")
     if res.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 0:
         return os.path.getsize(dst)
 
     # Método 2 (respaldo directo compatible verificado): escala directa con lanczos y -loop 0
     cmd_direct = _build_base_cmd() + ["-vf", base_vf, "-an", "-sn"] + tail_args + [os.path.abspath(dst)]
-    res2 = subprocess.run(cmd_direct, capture_output=True, text=True)
+    res2 = subprocess.run(cmd_direct, capture_output=True, text=True, errors="replace")
     if res2.returncode != 0 or not os.path.isfile(dst):
         err = (res2.stderr or res.stderr or "").strip()[-1200:]
         sys.exit(f"Error en FFmpeg durante la conversión a GIF:\n{err}")

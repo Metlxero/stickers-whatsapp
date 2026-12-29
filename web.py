@@ -18,11 +18,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
+from urllib.request import urlopen
 
-import sticker
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # el Python portátil de Windows no lo añade
+import sticker  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "8020"))
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -30,6 +33,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/icono.ico": ("icono.ico", "image/x-icon"),
 }
 MAX_UPLOAD = 500 * 1024 * 1024
 MAX_ITEMS = 6
@@ -52,7 +56,7 @@ class UserError(Exception):
 
 def run_ffmpeg(args, message):
     cmd = [sticker._find_bin("ffmpeg") or "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     if res.returncode != 0:
         print(res.stderr.strip()[-1200:], file=sys.stderr)
         raise UserError(message)
@@ -63,7 +67,7 @@ def probe(path):
     res = subprocess.run(
         [sticker._find_bin("ffprobe") or "ffprobe", "-v", "error", "-print_format", "json",
          "-show_streams", path],
-        capture_output=True, text=True,
+        capture_output=True, text=True, errors="replace",
     )
     streams = json.loads(res.stdout or "{}").get("streams") or []
     videos = [s for s in streams if s.get("codec_type") == "video"]
@@ -99,7 +103,7 @@ def download_tiktok(url, workdir):
             "-o", os.path.join(workdir, "tiktok.%(ext)s"), "--", url,
         ]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+            res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=90)
             files = [f for f in os.listdir(workdir) if f.startswith("tiktok.") and not f.endswith(".part")]
             if res.returncode == 0 and files:
                 author = (res.stdout.strip().splitlines() or [""])[0]
@@ -442,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:   # la página siempre recibe una respuesta
             print(f"Error inesperado: {e!r}", file=sys.stderr)
             self._drop(workdir)
-            self._json(500, {"error": "Algo falló al procesar el archivo. Mira la ventana de Terminal."})
+            self._json(500, {"error": "Algo falló al procesar el archivo. Mira la ventana del programa."})
 
     @staticmethod
     def _drop(workdir):
@@ -450,19 +454,54 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(workdir, ignore_errors=True)
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # En Windows, reutilizar la dirección dejaría que dos programas ocuparan el mismo puerto
+    allow_reuse_address = os.name != "nt"
+
+
+def already_open(url):
+    try:
+        with urlopen(url + "/api/status", timeout=2) as r:
+            return json.load(r).get("app") == "stickers-whatsapp"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def remove_old_temporaries():
+    """Borra lo que quedó de un cierre brusco hace más de un día."""
+    parent = os.path.dirname(ROOT)
+    for name in os.listdir(parent):
+        path = os.path.join(parent, name)
+        try:
+            if name.startswith("stickers-web-") and time.time() - os.path.getmtime(path) > 86400:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def main():
+    url = f"http://localhost:{PORT}"
+    if already_open(url):
+        print(f"La página ya estaba abierta en {url}")
+        if not os.environ.get("NO_OPEN"):
+            webbrowser.open(url)
+        shutil.rmtree(ROOT, ignore_errors=True)
+        return
+    remove_old_temporaries()
+    if os.name == "nt" and not sticker._find_bin("ffmpeg"):
+        sys.exit("Falta ffmpeg. Vuelve a ejecutar «Instalar en Windows».")
     if not (sticker._find_bin("ffmpeg") and sticker._find_bin("ffprobe")):
         sys.exit("Falta ffmpeg. Instálalo con: brew install ffmpeg-full")
     if not (sticker._ffmpeg_has_encoder("libwebp") or sticker._ffmpeg_has_encoder("libwebp_anim")):
         sys.exit("Tu ffmpeg no crea WebP. Instala la versión completa con: brew install ffmpeg-full")
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
         sys.exit(f"El puerto {PORT} está ocupado. Prueba con: PORT={PORT + 1} python3 web.py")
-    server.daemon_threads = True
-    for sig in (signal.SIGTERM, signal.SIGHUP):   # cerrar la ventana también borra los temporales
-        signal.signal(sig, signal.default_int_handler)
-    url = f"http://localhost:{PORT}"
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):   # cerrar la ventana también borra los temporales
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.default_int_handler)
     print(f"Listo: {url}   (Ctrl+C para cerrar)")
     if not os.environ.get("NO_OPEN"):
         webbrowser.open(url)

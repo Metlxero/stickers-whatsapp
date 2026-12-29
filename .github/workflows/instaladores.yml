@@ -1,0 +1,38 @@
+name: Instaladores
+on:
+  push:
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instaladores\windows.ps1 -SinAbrir
+      - name: Instalar otra vez, como al actualizar
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instaladores\windows.ps1 -SinAbrir
+      - name: Acceso directo
+        shell: powershell
+        run: |
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Stickers WhatsApp.lnk'
+          $destino = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          if (-not (Test-Path $destino)) { throw "El acceso directo no lleva a nada: $destino" }
+      - name: Usar la copia instalada
+        shell: powershell
+        run: python -X utf8 tests\prueba_instalacion.py "$env:LOCALAPPDATA\Stickers WhatsApp"
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar
+        run: ./"Instalar en Mac.command"
+      - name: Usar la copia instalada
+        run: |
+          test -x "/Applications/Stickers WhatsApp.app/Contents/MacOS/StickersWhatsApp"
+          python3 tests/prueba_instalacion.py "$HOME/Library/Application Support/Stickers WhatsApp"
