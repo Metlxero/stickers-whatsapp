@@ -85,8 +85,10 @@ for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 esperar 'Con movimiento ·'; sleep 1; foto 7-creado
 for _ in 1 2 3; do adb shell input swipe 540 1900 540 300 300; done; sleep 1; esperar "Memes"; foto 7a-paquete-nuevo
 
-for x in $(adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -E '\.(webp|opus)$' | tail -2); do
-  adb exec-out run-as $APP cat files/paquetes/animados/$x > resultados/$x
+# La muestra sale del paquete recién creado, el de id más alto
+NUEVO=files/paquetes/$(adb shell run-as $APP ls files/paquetes | tr -d '\r' | grep '^p' | sort | tail -1)
+for x in $(adb shell run-as $APP ls $NUEVO | tr -d '\r' | grep -E '\.(webp|opus)$'); do
+  adb exec-out run-as $APP cat $NUEVO/$x > resultados/$x
 done
 webpinfo -summary resultados/*.webp | head -30
 ffprobe -v error -show_entries stream=codec_name,channels:format=duration,size -of compact resultados/*.opus
