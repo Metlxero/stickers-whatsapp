@@ -34,7 +34,9 @@ No pide contraseña. Descarga unos 120 MB y lo guarda todo en `~/Library/Applica
 2. Crea al menos 3 stickers del mismo tipo: con movimiento o de imagen fija.
 3. Pulsa **Añadir a WhatsApp**.
 
-Para que suenen hace falta WhatsApp 2.26.48.10 o posterior. La app no abre enlaces de TikTok: guarda antes el video.
+Para que suenen hace falta WhatsApp 2.26.48.10 o posterior. Para usar un video de TikTok, toca allí **Compartir** y elige **Stickers**, o copia el enlace y pégalo en la app. TikTok no deja descargar todos los videos.
+
+La app de Android incluye [youtubedl-android](https://github.com/yausername/youtubedl-android) y se distribuye con licencia [GPL-3.0](https://github.com/Metlxero/stickers-whatsapp/blob/app-android/android/LICENSE).
 
 ### Actualizar
 
