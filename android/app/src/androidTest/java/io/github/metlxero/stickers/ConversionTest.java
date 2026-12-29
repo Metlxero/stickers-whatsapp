@@ -142,4 +142,16 @@ public class ConversionTest {
             }
         }
     }
+
+    /** En Android 9, un fragmento corto desde el principio salía vacío. */
+    @Test
+    public void losSonidosCortosSalenEnteros() throws Exception {
+        for (int[] t : new int[][]{{0, 500}, {0, 9900}, {200, 800}, {11000, 11900}}) {
+            File f = new File(c.getCacheDir(), "corto.opus");
+            Sonido.guardar(c, video, t[0], t[1], f);
+            int ms = Conversor.duracion(c, Uri.fromFile(f));
+            System.out.println("STICKER sonido " + t[0] + "-" + t[1] + ": " + ms + " ms");
+            assertTrue(t[0] + "-" + t[1] + " dura " + ms, Math.abs(ms - (t[1] - t[0])) < 30);
+        }
+    }
 }

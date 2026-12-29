@@ -6,6 +6,7 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
+import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
@@ -18,6 +19,8 @@ import java.util.Arrays;
 /** Recorta el sonido y lo guarda como Opus mono. WhatsApp rechazó los M4A que crea Android. */
 final class Sonido {
     private static final long ESPERA_US = 10_000;
+    /** Android 9 pierde el final si la entrada se corta justo en el límite: se le da un poco más y se descarta. */
+    private static final long MARGEN_US = 500_000;
 
     private Sonido() {}
 
@@ -67,6 +70,8 @@ final class Sonido {
             boolean flotante = false;
             short[] salida = null;
             int escritos = 0;
+            int entradas = 0, salidas = 0;
+            long primera = 0;
             boolean sinEntrada = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             while (true) {
@@ -74,10 +79,11 @@ final class Sonido {
                     int i = codec.dequeueInputBuffer(ESPERA_US);
                     if (i >= 0) {
                         int n = e.readSampleData(codec.getInputBuffer(i), 0);
-                        if (n < 0 || e.getSampleTime() > finUs) {
+                        if (n < 0 || e.getSampleTime() > finUs + MARGEN_US) {
                             codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             sinEntrada = true;
                         } else {
+                            if (entradas++ == 0) primera = e.getSampleTime();
                             codec.queueInputBuffer(i, 0, n, e.getSampleTime(), 0);
                             e.advance();
                         }
@@ -111,9 +117,12 @@ final class Sonido {
                         }
                     }
                     codec.releaseOutputBuffer(o, false);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
+                    if (salidas++ == 0) Log.i("Stickers", "Sonido: entra desde " + primera + ", sale desde " + info.presentationTimeUs);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 || escritos == salida.length) break;
                 }
             }
+            Log.i("Stickers", "Sonido: " + entradas + " entradas, " + salidas + " salidas, última en " + info.presentationTimeUs
+                    + ", " + escritos + " muestras de " + (salida == null ? 0 : salida.length));
             frecuencia[0] = hz;
             return salida == null ? new short[0] : Arrays.copyOf(salida, escritos);
         } catch (RuntimeException ex) {
