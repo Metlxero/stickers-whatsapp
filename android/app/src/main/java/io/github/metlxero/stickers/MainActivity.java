@@ -3,6 +3,8 @@ package io.github.metlxero.stickers;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageDecoder;
@@ -11,6 +13,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -52,9 +57,10 @@ public final class MainActivity extends Activity {
     private void pintar() {
         lista.removeAllViews();
         Ui.poner(lista, Ui.texto(this, "Stickers", 30, Ui.TINTA, true), 8);
-        Ui.poner(lista, Ui.texto(this, "Elige un video o una foto, recórtalo y pásalo a WhatsApp con hasta 9,9 segundos de sonido.",
+        Ui.poner(lista, Ui.texto(this, "Elige un video, una foto o un enlace de TikTok, recórtalo y pásalo a WhatsApp con hasta 9,9 segundos de sonido.",
                 16, Ui.SUAVE, false), 6);
         Ui.poner(lista, Ui.boton(this, "Nuevo sticker", true, v -> elegir()), 20);
+        Ui.poner(lista, Ui.boton(this, "Pegar enlace de TikTok", false, v -> pegar()), 8);
         paquete(Paquete.abrir(this, Paquete.ANIMADOS));
         paquete(Paquete.abrir(this, Paquete.FIJOS));
     }
@@ -145,6 +151,37 @@ public final class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*"});
         startActivityForResult(i, ELEGIR);
+    }
+
+    /** Si el enlace ya está copiado, lo abre; si no, lo pide. */
+    private void pegar() {
+        ClipboardManager p = getSystemService(ClipboardManager.class);
+        ClipData d = p.getPrimaryClip();
+        String copiado = d == null || d.getItemCount() == 0 ? null : Enlace.en(d.getItemAt(0).coerceToText(this));
+        if (copiado != null) {
+            abrirEnlace(copiado);
+            return;
+        }
+        EditText campo = new EditText(this);
+        campo.setHint("Enlace de TikTok");
+        campo.setSingleLine();
+        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        FrameLayout marco = new FrameLayout(this);
+        int m = Ui.dp(this, 20);
+        marco.setPadding(m, m / 2, m, 0);
+        marco.addView(campo);
+        new AlertDialog.Builder(this).setMessage("En TikTok toca Compartir y Copiar enlace. Después pégalo aquí.").setView(marco)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Abrir", (x, w) -> {
+                    String enlace = Enlace.en(campo.getText());
+                    if (enlace == null) aviso("Ese no es un enlace de TikTok.");
+                    else abrirEnlace(enlace);
+                }).show();
+    }
+
+    private void abrirEnlace(String enlace) {
+        startActivity(new Intent(this, EditorActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, enlace));
     }
 
     private boolean instalada(String app) {

@@ -27,7 +27,7 @@ public final class EditorActivity extends Activity {
     private final ExecutorService trabajo = Executors.newSingleThreadExecutor();
     private final Handler pantalla = new Handler(Looper.getMainLooper());
     private Uri origen, sonido;
-    private boolean esVideo, fija;
+    private boolean esVideo, fija, bajando;
     private Bitmap cuadro;
     private int pedidoCuadro;
     private MediaPlayer reproductor;
@@ -41,6 +41,19 @@ public final class EditorActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Intent i = getIntent();
+        String tipoEnviado = i.getType();
+        if (Intent.ACTION_SEND.equals(i.getAction()) && tipoEnviado != null && tipoEnviado.startsWith("text/")) {
+            construir();
+            String enlace = Enlace.en(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
+            if (enlace == null) {
+                fallo("Ahí no hay ningún enlace de TikTok.");
+                return;
+            }
+            ocupado(true, "Preparando la descarga…");
+            bajando = true;
+            trabajo.execute(() -> bajar(enlace));
+            return;
+        }
         origen = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM) : i.getData();
         construir();
         if (origen == null || !"content".equals(origen.getScheme())) {
@@ -104,9 +117,21 @@ public final class EditorActivity extends Activity {
         return p;
     }
 
+    private void bajar(String enlace) {
+        try {
+            File video = Enlace.descargar(this, enlace, t -> pantalla.post(() -> estado.setText(t)));
+            pantalla.post(() -> { bajando = false; estado.setText("Abriendo…"); });
+            origen = Uri.fromFile(video);
+            abrir();
+        } catch (IOException e) {
+            pantalla.post(() -> { bajando = false; fallo(e.getMessage()); });
+        }
+    }
+
     private void abrir() {
         try {
-            String mime = getContentResolver().getType(origen);
+            // Solo lo que descarga la propia app llega como archivo
+            String mime = "file".equals(origen.getScheme()) ? "video/mp4" : getContentResolver().getType(origen);
             boolean video = mime != null && mime.startsWith("video/");
             int duracion = video ? Conversor.duracion(this, origen) : 0;
             if (video && duracion < 200) throw new IOException("El video es demasiado corto");
@@ -280,6 +305,7 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (bajando) Enlace.cancelar();
         trabajo.shutdown();
     }
 }

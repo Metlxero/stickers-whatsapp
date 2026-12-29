@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 APP=io.github.metlxero.stickers
 SALIDA=android/app/build/outputs/apk
 mkdir -p resultados
-trap 'adb logcat -d > resultados/registro-completo.txt || true; adb exec-out screencap -p > resultados/final.png || true' EXIT
+trap 'kill $(jobs -p) 2>/dev/null || true; adb logcat -d > resultados/registro-completo.txt || true; adb exec-out screencap -p > resultados/final.png || true' EXIT
 
 foto() { adb exec-out screencap -p > "resultados/$1.png"; }
 pantalla() { adb shell uiautomator dump /sdcard/v.xml >/dev/null 2>&1 && adb shell cat /sdcard/v.xml; }
@@ -38,10 +38,13 @@ animados() { adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | gre
 adb install -r -t $SALIDA/debug/app-debug.apk
 adb install -r -t $SALIDA/androidTest/debug/app-debug-androidTest.apk
 adb shell am start -W -n $APP/.MainActivity; esperar "Nuevo sticker"; foto 1-vacia
+tocar "Pegar enlace"; esperar "En TikTok toca Compartir"; foto 1b-pegar-enlace
+adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK
+python3 -m http.server 8123 --directory android/app/src/androidTest/assets >/dev/null 2>&1 &
 adb logcat -c
 adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d -s System.out:I | grep STICKER | tee resultados/tamano.txt || true
-grep -q '^OK (5 tests)' resultados/pruebas.txt
+grep -q '^OK (7 tests)' resultados/pruebas.txt
 
 adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento"'; sleep 1; foto 2-inicio
 tocar "Añadir a WhatsApp"; esperar "WhatsApp no está instalado"; foto 3-sin-whatsapp
@@ -78,7 +81,29 @@ BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 keytool -genkeypair -keystore /tmp/prueba.p12 -storetype PKCS12 -storepass prueba1 -alias p -keyalg RSA -dname CN=Prueba
 "$BT/zipalign" -f -P 16 4 $SALIDA/release/app-release-unsigned.apk /tmp/stickers.apk
 "$BT/apksigner" sign --ks /tmp/prueba.p12 --ks-pass pass:prueba1 /tmp/stickers.apk
-adb install /tmp/stickers.apk
+# Primero la 1.0 publicada, con la misma firma: al actualizar no se debe perder el sticker
+curl -fsSL -o /tmp/anterior.apk https://github.com/Metlxero/stickers-whatsapp/releases/download/v1.0/Stickers-para-Android.apk
+"$BT/apksigner" sign --ks /tmp/prueba.p12 --ks-pass pass:prueba1 /tmp/anterior.apk
+adb install /tmp/anterior.apk
 crear_con_video
-esperar 'Con movimiento"'; esperar "Faltan 2 stickers"; sleep 1; foto 8-version-final
+esperar "Faltan 2 stickers"
+adb install -r /tmp/stickers.apk
+adb shell am start -W -n $APP/.MainActivity; esperar "Falta"; foto 7b-actualizada
+crear_con_video
+esperar 'Con movimiento"'; esperar "Falta 1 sticker"; sleep 1; foto 8-version-final
+if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La versión final se cerró sola"; exit 1; fi
+
+# Un enlace real, como al compartir desde TikTok. TikTok puede rechazar los servidores de GitHub: solo se avisa
+for u in https://www.tiktok.com/@tiktok/video/7106594312292453675 https://www.tiktok.com/@patroxofficial/video/6742501081818877190; do
+  adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Mira este video $u en TikTok' -n $APP/.EditorActivity"
+  sleep 2; foto 9-descargando
+  if esperar "Del segundo"; then
+    sleep 1; foto 9-tiktok; echo "TIKTOK bien: $u"
+    adb shell input swipe 540 1900 540 700 400; sleep 1
+    tocar "Crear sticker"; esperar "Añadir a WhatsApp"; sleep 1; foto 9-tiktok-creado
+    break
+  fi
+  foto 9-tiktok-rechazado; echo "::warning::TikTok no dejó descargar $u"
+done
+adb logcat -d -s Stickers:W | tee resultados/enlaces.txt | tail -20
 if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La versión final se cerró sola"; exit 1; fi
