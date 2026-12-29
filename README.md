@@ -17,6 +17,8 @@ Haz doble clic en `abrir.command` o ejecuta:
 python3 web.py
 ```
 
+Para tenerla como aplicación en el Dock, ejecuta `./launcher/crear-app.sh`. Necesita las herramientas de Apple (`xcode-select --install`) y se instala en Aplicaciones. Repítelo si mueves la carpeta del proyecto.
+
 1. Pega un enlace de TikTok o suelta un archivo.
 2. Elige el fragmento, de hasta 10 segundos, y el encuadre.
 3. Descarga el sticker sin sonido y, si el original tiene audio, un video corto con sonido.
