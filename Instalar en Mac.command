@@ -39,9 +39,12 @@ comprobar() {   # archivo, huella SHA-256 oficial
 }
 
 echo "1 de 4  Copiando el programa."
-mkdir -p "$HERRAMIENTAS/bin" "$DESTINO/launcher"
-# --noqtn: la copia instalada no arrastra la marca de «descargado de internet»
-for f in sticker.py web.py web launcher; do ditto --noqtn "$ORIGEN/$f" "$DESTINO/$f"; done
+mkdir -p "$HERRAMIENTAS/bin"
+# cp -X: la copia instalada no arrastra la marca de «descargado de internet»
+for f in sticker.py web.py web launcher; do
+  rm -rf "${DESTINO:?}/$f"
+  cp -RX "$ORIGEN/$f" "$DESTINO/$f"
+done
 
 if [ "$(cat "$HERRAMIENTAS/python.txt" 2>/dev/null || true)" = "$PY_VERSION $ARCH" ]; then
   echo "2 de 4  Python ya estaba."

@@ -19,8 +19,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 APP="$TMP/Stickers WhatsApp.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-ditto --noqtn "$HERE/compilado/StickersWhatsApp" "$APP/Contents/MacOS/StickersWhatsApp"
-ditto --noqtn "$HERE/compilado/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp -X "$HERE/compilado/StickersWhatsApp" "$APP/Contents/MacOS/StickersWhatsApp"
+cp -X "$HERE/compilado/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 chmod +x "$APP/Contents/MacOS/StickersWhatsApp"
 
 P="$APP/Contents/Info.plist"
