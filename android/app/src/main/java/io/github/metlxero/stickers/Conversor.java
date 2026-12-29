@@ -9,6 +9,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -62,22 +63,13 @@ final class Conversor {
     static byte[] animado(Context c, Uri video, int inicioMs, int finMs, RectF recorte, Avance avance) throws IOException {
         int duracion = Math.min(finMs - inicioMs, MAX_MS);
         int total = Math.max(2, Math.round(duracion * CUADROS_POR_SEGUNDO / 1000f));
-        List<Bitmap> cuadros = new ArrayList<>(total);
-        try (CerrableRetriever r = new CerrableRetriever()) {
-            r.setDataSource(c, video);
-            for (int i = 0; i < total; i++) {
-                long us = (inicioMs + (long) duracion * i / total) * 1000L;
-                Bitmap b = r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, 960, 960);
-                if (b == null && !cuadros.isEmpty()) {
-                    cuadros.add(cuadros.get(cuadros.size() - 1));
-                } else if (b != null) {
-                    cuadros.add(encuadrar(b, recorte));
-                    b.recycle();
-                }
-                avance.en(70 * (i + 1) / total);
-            }
+        List<Bitmap> cuadros;
+        try {
+            cuadros = Fotogramas.leer(c, video, inicioMs, duracion, total, recorte, avance);
+        } catch (IOException e) {
+            Log.w("Stickers", "Se leerá de uno en uno", e);
+            cuadros = unoAUno(c, video, inicioMs, duracion, total, recorte, avance);
         }
-        if (cuadros.size() < 2) throw new IOException("No se pudieron leer las imágenes del video");
         int[][] intentos = {{1, 60}, {1, 35}, {1, 18}, {2, 30}, {2, 12}, {3, 8}, {4, 2}};   // salto, calidad
         for (int i = 0; i < intentos.length; i++) {
             byte[] datos = Webp.animar(cuadros, duracion, intentos[i][0], intentos[i][1]);
@@ -89,6 +81,28 @@ final class Conversor {
             if (datos.length <= MAX_ANIMADO) return datos;
         }
         throw new IOException("El video tiene demasiado movimiento. Prueba con un fragmento más corto");
+    }
+
+    /** Lento, pero Android abre así cualquier video que sepa reproducir. */
+    static List<Bitmap> unoAUno(Context c, Uri video, int inicioMs, int duracion, int total, RectF recorte,
+                                Avance avance) throws IOException {
+        List<Bitmap> cuadros = new ArrayList<>(total);
+        try (CerrableRetriever r = new CerrableRetriever()) {
+            r.setDataSource(c, video);
+            for (int i = 0; i < total; i++) {
+                long us = (inicioMs + (long) duracion * i / total) * 1000L;
+                Bitmap b = r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, 960, 960);
+                if (b == null && !cuadros.isEmpty()) {
+                    cuadros.add(cuadros.get(cuadros.size() - 1).copy(Bitmap.Config.ARGB_8888, true));
+                } else if (b != null) {
+                    cuadros.add(encuadrar(b, recorte));
+                    b.recycle();
+                }
+                avance.en(70 * (i + 1) / total);
+            }
+        }
+        if (cuadros.size() < 2) throw new IOException("No se pudieron leer las imágenes del video");
+        return cuadros;
     }
 
     /**

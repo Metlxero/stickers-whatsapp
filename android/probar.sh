@@ -24,6 +24,15 @@ esperar() {
   echo "No apareció: $1"; return 1
 }
 tocar() { esperar "$1"; adb shell input tap $XY; }
+abrir_video() {
+  adb shell am start -W -d content://media/external/video/media/$ID --grant-read-uri-permission -n $APP/.EditorActivity
+  esperar "Del segundo"; sleep 2
+}
+crear_con_video() {
+  abrir_video
+  adb shell input swipe 540 1900 540 700 400; sleep 1
+  tocar "Crear sticker"; sleep 2
+}
 animados() { adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -c '\.webp$'; }
 
 adb install -r -t $SALIDA/debug/app-debug.apk
@@ -32,11 +41,11 @@ adb shell am start -W -n $APP/.MainActivity; esperar "Nuevo sticker"; foto 1-vac
 adb logcat -c
 adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d -s System.out:I | grep STICKER | tee resultados/tamano.txt || true
-grep -q '^OK (4 tests)' resultados/pruebas.txt
+grep -q '^OK (5 tests)' resultados/pruebas.txt
 
 adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento"'; sleep 1; foto 2-inicio
 tocar "Añadir a WhatsApp"; esperar "WhatsApp no está instalado"; foto 3-sin-whatsapp
-tocar "Entendido" || tocar "ENTENDIDO"
+adb shell input keyevent KEYCODE_BACK
 
 V=/sdcard/Movies/prueba.mp4
 adb push android/app/src/androidTest/assets/prueba.mp4 $V
@@ -47,8 +56,8 @@ else
 fi
 sleep 4
 ID=$(adb shell content query --uri content://media/external/video/media --projection _id | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
-adb shell am start -W -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM content://media/external/video/media/$ID --grant-read-uri-permission -n $APP/.EditorActivity
-esperar "Del segundo"; sleep 2; foto 4-editor
+echo "Video $ID"; [ -n "$ID" ]
+abrir_video; foto 4-editor
 ANTES=$(animados)
 adb shell input swipe 540 1900 540 700 400; sleep 1; foto 5-editor-abajo
 tocar "Crear sticker"; sleep 2; foto 6-creando
@@ -62,3 +71,14 @@ done
 webpinfo -summary resultados/*.webp | head -30
 ffprobe -v error -show_entries stream=codec_name,channels:format=duration,size -of compact resultados/*.m4a
 if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La app se cerró sola"; exit 1; fi
+
+# La versión que se reparte, con una firma de usar y tirar: se instala limpia y crea un sticker
+adb uninstall $APP.test; adb uninstall $APP
+BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+keytool -genkeypair -keystore /tmp/prueba.p12 -storetype PKCS12 -storepass prueba1 -alias p -keyalg RSA -dname CN=Prueba
+"$BT/zipalign" -f -P 16 4 $SALIDA/release/app-release-unsigned.apk /tmp/stickers.apk
+"$BT/apksigner" sign --ks /tmp/prueba.p12 --ks-pass pass:prueba1 /tmp/stickers.apk
+adb install /tmp/stickers.apk
+crear_con_video
+esperar 'Con movimiento"'; esperar "Faltan 2 stickers"; sleep 1; foto 8-version-final
+if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La versión final se cerró sola"; exit 1; fi

@@ -32,6 +32,7 @@ public final class EditorActivity extends Activity {
     private int pedidoCuadro;
     private MediaPlayer reproductor;
 
+    private LinearLayout columna;
     private RecorteView recorte;
     private TramoView tramo;
     private TextView tiempo, estado, tipo, escuchar, cambiarSonido, crear;
@@ -51,7 +52,7 @@ public final class EditorActivity extends Activity {
     }
 
     private void construir() {
-        LinearLayout l = Ui.columna(this);
+        LinearLayout l = columna = Ui.columna(this);
         int m = Ui.dp(this, 20);
         l.setPadding(m, m, m, m * 2);
         Ui.poner(l, Ui.texto(this, "Nuevo sticker", 26, Ui.TINTA, true), 4);
@@ -86,6 +87,15 @@ public final class EditorActivity extends Activity {
         ScrollView s = new ScrollView(this);
         s.addView(l);
         setContentView(s);
+        mostrar(false);
+    }
+
+    /** Hasta que se abre el archivo solo se ven el título y el estado. */
+    private void mostrar(boolean si) {
+        for (int i = 1; i < columna.getChildCount(); i++) {
+            View v = columna.getChildAt(i);
+            if (v != estado) v.setVisibility(si ? View.VISIBLE : View.GONE);
+        }
     }
 
     private LinearLayout.LayoutParams mitad(int izquierda) {
@@ -109,6 +119,7 @@ public final class EditorActivity extends Activity {
                 sonido = suena ? origen : null;
                 cuadro = b;
                 recorte.imagen(b);
+                mostrar(true);
                 ocupado(false, "");
                 tramo.total(video ? duracion : 1);
                 textos();

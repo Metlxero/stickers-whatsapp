@@ -19,19 +19,22 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg
           d=android/app/src/androidTest/assets; mkdir -p $d
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=720x1280:r=30:d=12 -f lavfi -i sine=440:d=12 \
+            -vf scale=out_color_matrix=bt709 -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
             -pix_fmt yuv420p -c:v libx264 -c:a aac $d/prueba.mp4
+          ffmpeg -loglevel error -display_rotation 90 -i $d/prueba.mp4 -t 4 -c copy $d/girado.mp4
           ffmpeg -loglevel error -f lavfi -i color=orange:s=720x720:r=30:d=4 -f lavfi -i sine=440:d=4 \
             -pix_fmt yuv420p -c:v libx264 -c:a aac $d/quieto.mp4
       - name: Compilar
         working-directory: android
-        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest lintDebug
+        run: gradle --no-daemon assembleDebug assembleRelease assembleDebugAndroidTest lintDebug
       - name: Procesadores incluidos
         run: |
           for x in arm64-v8a armeabi-v7a x86_64 x86; do
-            unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep "lib/$x/libwebp_jni.so"
+            unzip -l android/app/build/outputs/apk/release/app-release-unsigned.apk | grep "lib/$x/libwebp_jni.so"
           done
       - uses: actions/upload-artifact@v4
-        with: { name: stickers-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        # La firma definitiva se pone fuera de GitHub, donde está la clave
+        with: { name: stickers-sin-firmar, path: android/app/build/outputs/apk/release/app-release-unsigned.apk }
       - uses: actions/upload-artifact@v4
         with:
           name: para-probar

@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 
 /** Usa prueba.mp4 (12 s, con sonido) y quieto.mp4 (4 s sin movimiento), creados por ffmpeg antes de compilar. */
 @RunWith(AndroidJUnit4.class)
@@ -116,5 +117,29 @@ public class ConversionTest {
     public void elVideoQuietoSigueSiendoAnimado() throws Exception {
         byte[] webp = Conversor.animado(c, copiar("quieto.mp4"), 0, 3900, new RectF(0, 0, 1, 1), n -> { });
         assertTrue("cuadros " + Webp.cuadros(webp), Webp.cuadros(webp) >= 2);
+    }
+
+    /** Leer de corrido debe dar las mismas imágenes que el método de Android, también en videos girados. */
+    @Test
+    public void leerDeCorridoDaLasMismasImagenes() throws Exception {
+        for (String nombre : new String[]{"prueba.mp4", "girado.mp4"}) {
+            Uri v = copiar(nombre);
+            RectF recorte = new RectF(0.1f, 0.2f, 0.9f, 0.7f);
+            List<Bitmap> rapidas = Fotogramas.leer(c, v, 1000, 2000, 4, recorte, n -> { });
+            List<Bitmap> lentas = Conversor.unoAUno(c, v, 1000, 2000, 4, recorte, n -> { });
+            for (int i = 0; i < 4; i++) {
+                long suma = 0;
+                for (int y = 0; y < 512; y += 4) {
+                    for (int x = 0; x < 512; x += 4) {
+                        int a = rapidas.get(i).getPixel(x, y), b = lentas.get(i).getPixel(x, y);
+                        suma += Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255))
+                                + Math.abs((a & 255) - (b & 255));
+                    }
+                }
+                float diferencia = suma / (128f * 128 * 3);
+                System.out.println("STICKER " + nombre + " imagen " + i + ": diferencia " + diferencia);
+                assertTrue(nombre + " difiere " + diferencia, diferencia < 15);
+            }
+        }
     }
 }
