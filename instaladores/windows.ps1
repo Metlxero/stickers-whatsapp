@@ -32,6 +32,10 @@ function Get-Archivo($Url, $Sha, $Nombre) {
 
 try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Hace falta un Windows de 64 bits.' }
+    $arm = (Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture -eq 12
+    if ($arm -and [Environment]::OSVersion.Version.Build -lt 22000) {
+        throw 'En computadoras con procesador ARM hace falta Windows 11.'
+    }
     try {
         $estado = Get-Texto 'http://localhost:8020/api/status'
     } catch { $estado = '' }

@@ -41,9 +41,10 @@ final class Launcher: NSObject, NSApplicationDelegate {
         } catch {
             return fail("No encuentro el proyecto", "Estaba en \(project.path).\n\nSi moviste la carpeta, ejecuta ./launcher/crear-app.sh dentro de ella.")
         }
-        let pythons = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+        let pythons = [project.appendingPathComponent("herramientas/python/bin/python3").path,  // lo que descarga el instalador
+                       "/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
         guard let python = pythons.first(where: FileManager.default.isExecutableFile) else {
-            return fail("Falta Python 3", "Instálalo con: brew install python")
+            return fail("Falta Python 3", "Ejecuta otra vez «Instalar en Mac».")
         }
 
         let p = Process()

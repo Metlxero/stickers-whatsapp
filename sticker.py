@@ -57,9 +57,10 @@ STATIC_CODECS = {"png", "mjpeg", "bmp", "tiff", "ppm", "pgm", "pam"}
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SEARCH_BIN_DIRS = (
-    os.path.join(BASE_DIR, "herramientas", "bin"),   # lo que descarga el instalador de Windows
+    os.path.join(BASE_DIR, "herramientas", "bin"),   # lo que descargan los instaladores
     "/opt/homebrew/opt/ffmpeg-full/bin",
     "/opt/homebrew/bin",
+    "/usr/local/opt/ffmpeg-full/bin",   # Homebrew en Mac con Intel
     "/usr/local/bin",
 )
 

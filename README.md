@@ -4,9 +4,15 @@ Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con 
 
 ## Instalar
 
-En GitHub pulsa **Code** y luego **Download ZIP**. Después:
+[Descarga el ZIP](https://github.com/Metlxero/stickers-whatsapp/archive/refs/heads/pagina-local.zip). El mismo sirve para todos: el instalador detecta tu procesador.
 
-### Windows (10 u 11, de 64 bits)
+| Computadora | Versión mínima |
+| --- | --- |
+| Mac con chip Apple o con Intel | macOS 12 |
+| Windows con Intel o AMD, de 64 bits | Windows 10 |
+| Windows con ARM | Windows 11 |
+
+### Windows
 
 1. Haz clic derecho en el ZIP y elige **Extraer todo**.
 2. En la carpeta nueva, haz doble clic en **Instalar en Windows**.
@@ -15,13 +21,13 @@ En GitHub pulsa **Code** y luego **Download ZIP**. Después:
 
 No pide permisos de administrador. Descarga unos 150 MB y lo guarda todo en `%LOCALAPPDATA%\Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y los accesos directos del escritorio y del menú Inicio.
 
-### Mac (macOS 14 o posterior)
+### Mac
 
 1. Abre el ZIP y haz doble clic en **Instalar en Mac**.
 2. Si macOS lo bloquea, ve a Ajustes del Sistema, **Privacidad y seguridad**, y pulsa **Abrir igualmente**.
 3. Al terminar, abre **Stickers WhatsApp** desde Aplicaciones.
 
-Si falta [Homebrew](https://brew.sh), lo instala y pide la contraseña de la Mac. La primera vez puede tardar varios minutos.
+No pide contraseña. Descarga unos 120 MB y lo guarda todo en `~/Library/Application Support/Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y la aplicación.
 
 ### Actualizar
 
@@ -53,9 +59,11 @@ La página solo se abre en tu computadora y borra los archivos temporales al cer
 
 ## Desarrollo
 
-Para usarlo sin instalar hacen falta Python 3, ffmpeg con WebP (en macOS, `brew install ffmpeg-full`) y yt-dlp para los enlaces. Ejecuta `python3 web.py`, o haz doble clic en `abrir.command` en macOS. `./launcher/crear-app.sh` crea la aplicación de Mac a partir de esta carpeta; repítelo si la mueves.
+Para usarlo sin instalar hacen falta Python 3, ffmpeg con WebP (en macOS, `brew install ffmpeg-full`) y yt-dlp para los enlaces. Ejecuta `python3 web.py`, o haz doble clic en `abrir.command` en macOS. `./launcher/crear-app.sh` crea la aplicación de Mac a partir de esta carpeta; repítelo si la mueves. Usa el programa ya compilado para los dos procesadores que hay en `launcher/compilado`; si cambias `main.swift`, regenéralo con `./launcher/compilar.sh`.
 
-`tests/prueba_instalacion.py` comprueba una copia instalada, y GitHub Actions la ejecuta en Windows y macOS.
+`tests/prueba_instalacion.py` comprueba una copia instalada, y GitHub Actions la ejecuta en Windows y macOS, con procesadores Intel y ARM.
+
+Los instaladores descargan [Python](https://github.com/astral-sh/python-build-standalone), ffmpeg ([Mac](https://ffmpeg.martin-riedl.de), [Windows](https://www.gyan.dev/ffmpeg/builds/)) y [yt-dlp](https://github.com/yt-dlp/yt-dlp), y comprueban la huella o la firma de cada descarga.
 
 ## Terminal
 

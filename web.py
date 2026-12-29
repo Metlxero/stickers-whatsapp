@@ -489,12 +489,10 @@ def main():
         shutil.rmtree(ROOT, ignore_errors=True)
         return
     remove_old_temporaries()
-    if os.name == "nt" and not sticker._find_bin("ffmpeg"):
-        sys.exit("Falta ffmpeg. Vuelve a ejecutar «Instalar en Windows».")
     if not (sticker._find_bin("ffmpeg") and sticker._find_bin("ffprobe")):
-        sys.exit("Falta ffmpeg. Instálalo con: brew install ffmpeg-full")
+        sys.exit("Falta ffmpeg. Vuelve a ejecutar el instalador.")
     if not (sticker._ffmpeg_has_encoder("libwebp") or sticker._ffmpeg_has_encoder("libwebp_anim")):
-        sys.exit("Tu ffmpeg no crea WebP. Instala la versión completa con: brew install ffmpeg-full")
+        sys.exit("Tu ffmpeg no crea WebP. Vuelve a ejecutar el instalador.")
     try:
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:

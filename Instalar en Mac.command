@@ -1,42 +1,82 @@
 #!/bin/bash
-# Instala Stickers WhatsApp y lo que necesita. Para actualizar, ejecútalo otra vez.
+# Instala Stickers WhatsApp para el usuario actual, en Mac con chip Apple o con Intel.
+# No usa Homebrew ni pide contraseña. Para actualizar, ejecútalo otra vez.
 set -euo pipefail
 ORIGEN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESTINO="${STICKERS_DESTINO:-$HOME/Library/Application Support/Stickers WhatsApp}"
 APPS="${STICKERS_APPS:-/Applications}"
+[ -w "$APPS" ] || { APPS="$HOME/Applications"; mkdir -p "$APPS"; }   # cuentas sin permisos de administrador
+HERRAMIENTAS="$DESTINO/herramientas"
 trap 'echo; echo "No se pudo terminar la instalación. El motivo está justo arriba."' ERR
 
-if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 14 ]; then
-  echo "Hace falta macOS 14 o posterior."; exit 1
+if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 12 ]; then
+  echo "Hace falta macOS 12 o posterior."; exit 1
 fi
-if curl -fs --max-time 2 http://localhost:8020/api/status 2>/dev/null | grep -q stickers-whatsapp && [ -z "${STICKERS_DESTINO:-}" ]; then
+if [ -z "${STICKERS_DESTINO:-}" ] && curl -fs --max-time 2 http://localhost:8020/api/status 2>/dev/null | grep -q stickers-whatsapp; then
   echo "Stickers WhatsApp está abierta. Ciérrala y repite."; exit 1
 fi
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-if ! command -v brew >/dev/null; then
-  echo "1 de 3  Instalando Homebrew. Te pedirá la contraseña de tu Mac; al escribirla no se ve."
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+# hw.optional.arm64 acierta aunque la Terminal esté abierta con Rosetta
+if [ -n "${STICKERS_ARCH:-}" ]; then ARCH="$STICKERS_ARCH"
+elif [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then ARCH=arm64
+else ARCH=x86_64; fi
+
+PY_VERSION=3.14.11
+PY_FECHA=20261215
+if [ "$ARCH" = arm64 ]; then
+  FF_ARCH=arm64; PY_ARCH=aarch64
+  PY_SHA=31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c
 else
-  echo "1 de 3  Homebrew ya estaba."
+  FF_ARCH=amd64; PY_ARCH=x86_64
+  PY_SHA=9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191
 fi
 
-echo "2 de 3  Instalando Python, ffmpeg y yt-dlp. Puede tardar varios minutos."
-for paquete in python3 ffmpeg-full yt-dlp; do
-  [ -d "$(brew --prefix)/opt/$paquete" ] || brew install --quiet "$paquete"
-done
-brew upgrade --quiet yt-dlp || true   # TikTok cambia a menudo y una versión vieja deja de funcionar
-
-xcode-select -p >/dev/null 2>&1 || {
-  echo "Faltan las herramientas de Apple. Acepta la ventana que se abre y, al terminar, repite."
-  xcode-select --install; exit 1
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+bajar() { curl -fL --retry 3 --connect-timeout 20 --progress-bar -o "$2" "$1"; }
+comprobar() {   # archivo, huella SHA-256 oficial
+  [ -n "$2" ] && [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$2" ] || { echo "Una descarga llegó dañada. Vuelve a intentarlo."; return 1; }
 }
 
-echo "3 de 3  Creando la aplicación."
-mkdir -p "$DESTINO/launcher"
-cp "$ORIGEN/sticker.py" "$ORIGEN/web.py" "$DESTINO/"
-cp -R "$ORIGEN/web" "$DESTINO/"
-cp "$ORIGEN/launcher/"* "$DESTINO/launcher/"
+echo "1 de 4  Copiando el programa."
+mkdir -p "$HERRAMIENTAS/bin" "$DESTINO/launcher"
+# --noqtn: la copia instalada no arrastra la marca de «descargado de internet»
+for f in sticker.py web.py web launcher; do ditto --noqtn "$ORIGEN/$f" "$DESTINO/$f"; done
+
+if [ "$(cat "$HERRAMIENTAS/python.txt" 2>/dev/null || true)" = "$PY_VERSION $ARCH" ]; then
+  echo "2 de 4  Python ya estaba."
+else
+  echo "2 de 4  Descargando Python."
+  bajar "https://github.com/astral-sh/python-build-standalone/releases/download/$PY_FECHA/cpython-$PY_VERSION%2B$PY_FECHA-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz" "$TMP/python.tar.gz"
+  comprobar "$TMP/python.tar.gz" "$PY_SHA"
+  tar -xzf "$TMP/python.tar.gz" -C "$TMP"
+  rm -rf "$HERRAMIENTAS/python"
+  mv "$TMP/python" "$HERRAMIENTAS/python"
+  echo "$PY_VERSION $ARCH" > "$HERRAMIENTAS/python.txt"
+fi
+
+if [ "$(cat "$HERRAMIENTAS/ffmpeg.txt" 2>/dev/null || true)" = "$ARCH" ]; then
+  echo "3 de 4  ffmpeg ya estaba."
+else
+  echo "3 de 4  Descargando ffmpeg."
+  for b in ffmpeg ffprobe; do
+    bajar "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$FF_ARCH/release/$b.zip" "$TMP/$b.zip"
+    ditto -x -k "$TMP/$b.zip" "$TMP"
+    # Firmado por su autor con un certificado de Apple: se comprueba que sea el suyo
+    codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "KU3N25YGLU"' "$TMP/$b" ||
+      { echo "La descarga de $b no lleva la firma de su autor. No se instala."; false; }
+    chmod +x "$TMP/$b"
+    mv -f "$TMP/$b" "$HERRAMIENTAS/bin/$b"
+  done
+  echo "$ARCH" > "$HERRAMIENTAS/ffmpeg.txt"
+fi
+
+echo "4 de 4  Descargando yt-dlp y creando la aplicación."
+YTDLP="https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+bajar "$YTDLP/yt-dlp_macos" "$TMP/yt-dlp"
+comprobar "$TMP/yt-dlp" "$(curl -fsSL --retry 3 "$YTDLP/SHA2-256SUMS" | awk '$2 == "yt-dlp_macos" {print $1}')"
+chmod +x "$TMP/yt-dlp"
+mv -f "$TMP/yt-dlp" "$HERRAMIENTAS/bin/yt-dlp"
 bash "$DESTINO/launcher/crear-app.sh" "$APPS"
 
 echo

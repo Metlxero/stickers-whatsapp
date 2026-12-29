@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Abre la copia instalada, convierte un video y una foto y comprueba el resultado.
 
-Uso: python3 tests/prueba_instalacion.py CARPETA_INSTALADA
+Uso, con el Python que trae la copia: PYTHON tests/prueba_instalacion.py CARPETA_INSTALADA
 """
 import json
 import os
@@ -45,7 +45,8 @@ def check(ok, text):
 
 def main():
     for name in ("ffmpeg", "ffprobe", "yt-dlp"):
-        check(sticker._find_bin(name), f"está {name}: {sticker._find_bin(name)}")
+        path = sticker._find_bin(name) or ""
+        check(path.startswith(DEST), f"{name} es el instalado: {path}")
     version = subprocess.run([sticker._find_bin("yt-dlp"), "--version"], capture_output=True, text=True)
     check(version.returncode == 0, f"yt-dlp arranca: {version.stdout.strip()}")
 

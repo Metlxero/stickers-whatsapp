@@ -6,7 +6,12 @@ permissions:
   contents: read
 jobs:
   windows:
-    runs-on: windows-latest
+    name: Windows (${{ matrix.equipo }})
+    strategy:
+      fail-fast: false
+      matrix:
+        equipo: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.equipo }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -24,15 +29,39 @@ jobs:
           if (-not (Test-Path $destino)) { throw "El acceso directo no lleva a nada: $destino" }
       - name: Usar la copia instalada
         shell: powershell
-        run: python -X utf8 tests\prueba_instalacion.py "$env:LOCALAPPDATA\Stickers WhatsApp"
+        run: |
+          $d = "$env:LOCALAPPDATA\Stickers WhatsApp"
+          Write-Host "Procesador: $env:PROCESSOR_ARCHITECTURE"
+          & "$d\herramientas\python\python.exe" -X utf8 tests\prueba_instalacion.py $d
   mac:
-    runs-on: macos-latest
-    timeout-minutes: 30
+    name: Mac (${{ matrix.equipo }})
+    strategy:
+      fail-fast: false
+      matrix:
+        equipo: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Marcar los archivos como descargados de internet
+        run: find . -path ./.git -prune -o -type f -exec xattr -w com.apple.quarantine "0081;00000000;Safari;" {} +
       - name: Instalar
-        run: ./"Instalar en Mac.command"
+        run: bash "Instalar en Mac.command"
+      - name: Instalar otra vez, como al actualizar
+        run: bash "Instalar en Mac.command"
       - name: Usar la copia instalada
         run: |
-          test -x "/Applications/Stickers WhatsApp.app/Contents/MacOS/StickersWhatsApp"
-          python3 tests/prueba_instalacion.py "$HOME/Library/Application Support/Stickers WhatsApp"
+          d="$HOME/Library/Application Support/Stickers WhatsApp"
+          echo "Procesador: $(uname -m), macOS $(sw_vers -productVersion)"
+          file "$d/herramientas/bin/ffmpeg"
+          "$d/herramientas/python/bin/python3" tests/prueba_instalacion.py "$d"
+      - name: Abrir la aplicación
+        run: |
+          app="/Applications/Stickers WhatsApp.app"
+          if xattr -r "$app" | grep quarantine; then echo "Sigue marcada como descargada"; exit 1; fi
+          open "$app"
+          for _ in $(seq 40); do
+            curl -fs --max-time 2 http://localhost:8020/api/status && exit 0
+            sleep 1
+          done
+          cat "$HOME/Library/Logs/Stickers WhatsApp.log"; exit 1
