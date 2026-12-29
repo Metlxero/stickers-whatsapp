@@ -1,6 +1,6 @@
 # Stickers para WhatsApp
 
-Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con una página que se abre en tu propia computadora. Funciona en Windows y en macOS.
+Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con una página que se abre en tu propia computadora. Funciona en Windows y en macOS, y hay una app para Android.
 
 ## Instalar
 
@@ -28,9 +28,17 @@ No pide permisos de administrador. Descarga unos 150 MB y lo guarda todo en `%LO
 
 No pide contraseña. Descarga unos 120 MB y lo guarda todo en `~/Library/Application Support/Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y la aplicación.
 
+### Android
+
+1. Descarga [la app](https://github.com/Metlxero/stickers-whatsapp/releases/latest/download/Stickers-para-Android.apk) en un celular con Android 9 o posterior, ábrela y pulsa **Instalar**. Si lo pide, permite instalar aplicaciones desde tu navegador.
+2. Crea al menos 3 stickers del mismo tipo: con movimiento o de imagen fija.
+3. Pulsa **Añadir a WhatsApp**.
+
+Para que suenen hace falta WhatsApp 2.26.48.10 o posterior. La app no abre enlaces de TikTok: guarda antes el video.
+
 ### Actualizar
 
-Descarga el ZIP otra vez y repite la instalación. Hazlo también si los enlaces de TikTok dejan de funcionar.
+Descarga el archivo otra vez y repite la instalación. Hazlo también si los enlaces de TikTok dejan de funcionar.
 
 ## Usar
 
