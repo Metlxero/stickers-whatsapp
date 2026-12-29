@@ -18,8 +18,8 @@ struct Editor: View {
     @State private var avance: Int?
     @State private var tarea: Task<Void, Never>?
     @State private var aviso: String?
-    @State private var audio: AVPlayer?
-    @State private var parada: Task<Void, Never>?
+    @StateObject private var previa = Previa()
+    @Environment(\.scenePhase) private var fase
     @State private var buscaVideo = false
     @State private var buscaArchivo = false
     @State private var video: NSItemProvider?
@@ -46,7 +46,7 @@ struct Editor: View {
         .navigationViewStyle(.stack)
         .interactiveDismissDisabled()
         .task { await abrir() }
-        .onDisappear { callar(); UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { previa.parar(); UIApplication.shared.isIdleTimerDisabled = false }
         .sheet(isPresented: $buscaVideo, onDismiss: {
             guard let v = video else { return }
             video = nil
@@ -56,12 +56,13 @@ struct Editor: View {
             ponerSonido { try Archivo(ajeno: r.get()).url }
         }
         .avisar($aviso)
+        .onChange(of: fase) { nueva in if nueva == .active { animar() } else { previa.parar() } }
     }
 
     private func contenido(_ imagen: CGImage) -> some View {
         VStack(spacing: 12) {
             VStack(spacing: 12) {
-                VistaRecorte(imagen: imagen, recorte: $recorte).frame(minHeight: 160)
+                VistaRecorte(imagen: imagen, video: animado ? previa.reproductor : nil, recorte: $recorte).frame(minHeight: 160)
                 HStack {
                     Button { recorte = .cuadrado(en: imagen) } label: { Text("Cuadrado").ancho() }
                     Button { recorte = CGRect(x: 0, y: 0, width: 1, height: 1) } label: { Text("Sin recorte").ancho() }
@@ -72,21 +73,21 @@ struct Editor: View {
                         Text("Imagen fija").tag(false)
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: conMovimiento) { _ in callar() }
+                    .onChange(of: conMovimiento) { _ in previa.parar(); animar() }
                 }
                 if usaOtro {
-                    VistaTramo(tramo: $tramoOtro) { callar() }
+                    VistaTramo(tramo: $tramoOtro) { previa.parar() }
                 } else if let t = delVideo {
-                    VistaTramo(tramo: Binding(get: { t }, set: { delVideo = $0 })) { callar(); actualizarCuadro() }
+                    VistaTramo(tramo: Binding(get: { t }, set: { mover(de: t, a: $0) })) { actualizarCuadro(); animar() }
                 }
                 HStack {
                     if sonido != nil {
-                        Button { escuchar() } label: { Text(audio == nil ? "Escuchar" : "Parar").ancho() }
+                        Button { escuchar() } label: { Text(previa.suena ? (animado ? "Silenciar" : "Parar") : "Escuchar").ancho() }
                     }
                     if !animado {
                         Menu {
-                            Button("De un video de Fotos", systemImage: "photo") { callar(); buscaVideo = true }
-                            Button("De Archivos", systemImage: "folder") { callar(); buscaArchivo = true }
+                            Button("De un video de Fotos", systemImage: "photo") { previa.parar(); buscaVideo = true }
+                            Button("De Archivos", systemImage: "folder") { previa.parar(); buscaArchivo = true }
                         } label: { Text(sonido == nil ? "Poner sonido" : "Cambiar sonido").ancho() }
                     }
                 }
@@ -113,6 +114,7 @@ struct Editor: View {
                 sonidoPropio = await Sonido.tiene(archivo.url)
                 delVideo = Tramo(totalMs: ms)
                 imagen = primera
+                animar()
             } else {
                 imagen = try Conversor.abrirFoto(archivo.url)
             }
@@ -120,6 +122,17 @@ struct Editor: View {
             guard !Task.isCancelled else { return }
             aviso = "Ese archivo no se puede abrir. Cancela y prueba con otro video o foto."
         }
+    }
+
+    /// Con movimiento, el fragmento se ve en bucle tal como quedará.
+    private func animar() {
+        guard animado, !ocupado, let t = delVideo else { return }
+        previa.ver(archivo.url, t, conSonido: previa.suena, enBucle: true)
+    }
+
+    private func mover(de antes: Tramo, a nuevo: Tramo) {
+        delVideo = nuevo
+        if animado { previa.mostrar(archivo.url, ms: nuevo.inicio != antes.inicio ? nuevo.inicio : nuevo.fin) } else { previa.parar() }
     }
 
     private func actualizarCuadro() {
@@ -145,28 +158,13 @@ struct Editor: View {
     }
 
     private func escuchar() {
-        if audio != nil { return callar() }
         guard let sonido, let t = usaOtro ? tramoOtro : delVideo else { return }
-        Reproductor.activarSonido()
-        let a = AVPlayer(url: sonido)
-        audio = a
-        parada = Task {
-            await a.seek(to: Conversor.tiempo(t.inicio), toleranceBefore: .zero, toleranceAfter: .zero)
-            guard !Task.isCancelled else { return }
-            a.play()
-            await esperar(ms: t.fin - t.inicio)
-            if !Task.isCancelled { callar() }
-        }
-    }
-
-    private func callar() {
-        parada?.cancel()
-        audio?.pause()
-        audio = nil
+        if previa.suena && !animado { return previa.parar() }
+        previa.ver(sonido, t, conSonido: !previa.suena, enBucle: animado)
     }
 
     private func crear() {
-        callar()
+        previa.parar()
         guard let imagen else { return }
         let url = archivo.url, r = recorte, animado = animado, sonido = sonido
         let video = delVideo ?? Tramo(totalMs: 1), tramoSonido = usaOtro ? tramoOtro : video
@@ -194,6 +192,7 @@ struct Editor: View {
             }
             avance = nil
             UIApplication.shared.isIdleTimerDisabled = false
+            if aviso != nil { animar() }
         }
     }
 }

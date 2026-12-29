@@ -84,6 +84,36 @@ final class Pruebas: XCTestCase {
         XCTAssertNil(Enlace.en(nil))
     }
 
+    /// Necesita internet: `TEST_RUNNER_ENLACES="https://… https://…" xcodebuild test …`.
+    @MainActor
+    func testEnlacesReales() async throws {
+        guard let lista = ProcessInfo.processInfo.environment["ENLACES"] else { throw XCTSkip("Sin enlaces") }
+        for texto in lista.split(separator: " ").map(String.init) {
+            let pagina = Pagina(), inicio = Date()
+            pagina.web.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+            var archivo: Archivo?
+            pagina.alTerminar = { archivo = $0 }
+            let enlace = try XCTUnwrap(Enlace.en(texto))
+            let tarea = Task { await pagina.abrir(enlace) }
+            while archivo == nil, !pagina.fallo, Date().timeIntervalSince(inicio) < 25 { await esperar(ms: 200) }
+            let vista = archivo == nil ? try? await pagina.web.evaluateJavaScript("document.body.innerText.slice(0, 300)") as? String : nil
+            pagina.cancelar()
+            tarea.cancel()
+            let ms = if let archivo { try await Conversor.duracionMs(archivo.url) } else { 0 }
+            print("ENLACE \(texto) → \(ms) ms de video en \(Int(Date().timeIntervalSince(inicio))) s. \(pagina.estado) \(pagina.web.url?.path ?? "") \((vista ?? "").replacingOccurrences(of: "\n", with: " | "))")
+        }
+    }
+
+    func testSoloPaginasDeVideo() {
+        func p(_ s: String) -> Enlace.Pagina { Enlace.pagina(URL(string: s)) }
+        XCTAssertEqual(p("https://www.tiktok.com/@ana/video/7106594312292453675?_r=1"), .video)
+        XCTAssertEqual(p("https://m.tiktok.com/v/7106594312292453675.html"), .video)
+        XCTAssertEqual(p("https://www.tiktok.com/@ana/photo/7106594312292453675"), .fotos)
+        for s in ["https://www.tiktok.com/?_r=1", "https://www.tiktok.com", "https://www.tiktok.com/@ana", "https://www.tiktok.com/foryou"] { XCTAssertEqual(p(s), .sinVideo, s) }
+        XCTAssertEqual(p("https://vm.tiktok.com/ZTR45GpSF/"), .otra)
+        XCTAssertEqual(p("https://www.tiktok.com/login"), .otra)
+    }
+
     func testTramo() {
         var t = Tramo(totalMs: 30_000)
         t.moverFin(a: 20_000)

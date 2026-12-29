@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Fragmento elegido, en milisegundos, de hasta 9,9 segundos.
@@ -95,6 +96,7 @@ extension CGRect {
 /// Muestra la imagen y deja recortarla arrastrando los bordes, las esquinas o el centro.
 struct VistaRecorte: View {
     let imagen: CGImage
+    var video: AVPlayer?
     @Binding var recorte: CGRect
     private struct Agarre { var izq = false, der = false, arr = false, aba = false; let antes: CGRect }
     @State private var agarre: Agarre?
@@ -110,6 +112,9 @@ struct VistaRecorte: View {
             ZStack(alignment: .topLeading) {
                 Image(decorative: imagen, scale: 1).resizable().frame(width: marco.width, height: marco.height)
                     .position(x: marco.midX, y: marco.midY)
+                if let video {
+                    VistaVideo(reproductor: video).frame(width: marco.width, height: marco.height).position(x: marco.midX, y: marco.midY)
+                }
                 Path { p in p.addRect(marco); p.addRect(r) }.fill(.black.opacity(0.65), style: FillStyle(eoFill: true))
                 Path(r).stroke(.tint, lineWidth: 2)
                 ForEach(0..<9) { i in
