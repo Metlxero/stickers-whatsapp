@@ -1,0 +1,274 @@
+package io.github.metlxero.stickers;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Recorta un video o una foto, elige su sonido y lo guarda como sticker. */
+public final class EditorActivity extends Activity {
+    private static final int ELEGIR_SONIDO = 1;
+    private final ExecutorService trabajo = Executors.newSingleThreadExecutor();
+    private final Handler pantalla = new Handler(Looper.getMainLooper());
+    private Uri origen, sonido;
+    private boolean esVideo, fija;
+    private Bitmap cuadro;
+    private int pedidoCuadro;
+    private MediaPlayer reproductor;
+
+    private RecorteView recorte;
+    private TramoView tramo;
+    private TextView tiempo, estado, tipo, escuchar, cambiarSonido, crear;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Intent i = getIntent();
+        origen = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM) : i.getData();
+        construir();
+        if (origen == null || !"content".equals(origen.getScheme())) {
+            fallo("No llegó ningún archivo.");
+            return;
+        }
+        ocupado(true, "Abriendo…");
+        trabajo.execute(this::abrir);
+    }
+
+    private void construir() {
+        LinearLayout l = Ui.columna(this);
+        int m = Ui.dp(this, 20);
+        l.setPadding(m, m, m, m * 2);
+        Ui.poner(l, Ui.texto(this, "Nuevo sticker", 26, Ui.TINTA, true), 4);
+        recorte = new RecorteView(this);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Ui.dp(this, 340));
+        p.topMargin = Ui.dp(this, 12);
+        l.addView(recorte, p);
+
+        LinearLayout fila = new LinearLayout(this);
+        fila.addView(Ui.boton(this, "Cuadrado", false, v -> recorte.cuadrado()), mitad(0));
+        fila.addView(Ui.boton(this, "Quitar recorte", false, v -> recorte.todo()), mitad(8));
+        Ui.poner(l, fila, 8);
+        tipo = Ui.boton(this, "", false, v -> { fija = !fija; textos(); });
+        Ui.poner(l, tipo, 8);
+
+        tiempo = Ui.texto(this, "", 16, Ui.TINTA, true);
+        Ui.poner(l, tiempo, 20);
+        tramo = new TramoView(this, this::cambio);
+        l.addView(tramo, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
+        LinearLayout audio = new LinearLayout(this);
+        escuchar = Ui.boton(this, "Escuchar", false, v -> escuchar());
+        cambiarSonido = Ui.boton(this, "", false, v -> elegirSonido());
+        audio.addView(escuchar, mitad(0));
+        audio.addView(cambiarSonido, mitad(8));
+        Ui.poner(l, audio, 4);
+
+        estado = Ui.texto(this, "", 15, Ui.SUAVE, false);
+        estado.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Ui.poner(l, estado, 16);
+        crear = Ui.boton(this, "Crear sticker", true, v -> crear());
+        Ui.poner(l, crear, 8);
+        ScrollView s = new ScrollView(this);
+        s.addView(l);
+        setContentView(s);
+    }
+
+    private LinearLayout.LayoutParams mitad(int izquierda) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+        p.leftMargin = Ui.dp(this, izquierda);
+        return p;
+    }
+
+    private void abrir() {
+        try {
+            String mime = getContentResolver().getType(origen);
+            boolean video = mime != null && mime.startsWith("video/");
+            int duracion = video ? Conversor.duracion(this, origen) : 0;
+            if (video && duracion < 200) throw new IOException("El video es demasiado corto");
+            Bitmap b = video ? Conversor.cuadroEn(this, origen, 0) : Conversor.abrirFoto(this, origen);
+            boolean suena = video && Sonido.tiene(this, origen);
+            pantalla.post(() -> {
+                if (isDestroyed()) return;
+                esVideo = video;
+                fija = !video;
+                sonido = suena ? origen : null;
+                cuadro = b;
+                recorte.imagen(b);
+                ocupado(false, "");
+                tramo.total(video ? duracion : 1);
+                textos();
+            });
+        } catch (IOException | RuntimeException e) {
+            pantalla.post(() -> fallo("Ese archivo no se puede abrir. Prueba con otro video o foto."));
+        }
+    }
+
+    private void textos() {
+        tipo.setText(fija ? "Imagen fija (toca para darle movimiento)" : "Con movimiento (toca para imagen fija)");
+        tipo.setVisibility(esVideo ? View.VISIBLE : View.GONE);
+        boolean hayTramo = esVideo || sonido != null;
+        tramo.setVisibility(hayTramo ? View.VISIBLE : View.GONE);
+        tiempo.setVisibility(hayTramo ? View.VISIBLE : View.GONE);
+        cambiarSonido.setText(sonido == null ? "Poner sonido" : "Cambiar sonido");
+        // En un video con movimiento, el sonido es el suyo: así imagen y audio van juntos
+        cambiarSonido.setVisibility(fija ? View.VISIBLE : View.GONE);
+        escuchar.setVisibility(sonido == null ? View.GONE : View.VISIBLE);
+        if (!fija && sonido != null && !sonido.equals(origen)) {
+            ocupado(true, "Abriendo…");
+            trabajo.execute(() -> {
+                boolean suena = Sonido.tiene(this, origen);
+                int d;
+                try {
+                    d = Conversor.duracion(this, origen);
+                } catch (IOException e) {
+                    d = 1000;
+                }
+                int total = d;
+                pantalla.post(() -> { sonido = suena ? origen : null; ocupado(false, ""); tramo.total(total); textos(); });
+            });
+        }
+    }
+
+    private void cambio(int inicio, int fin, boolean soltado) {
+        tiempo.setText(String.format(Locale.getDefault(), "Del segundo %.1f al %.1f (dura %.1f)",
+                inicio / 1000f, fin / 1000f, (fin - inicio) / 1000f));
+        if (!soltado) return;
+        callar();
+        boolean delVideo = esVideo && (sonido == null || sonido.equals(origen));
+        if (!delVideo) return;
+        int pedido = ++pedidoCuadro;
+        trabajo.execute(() -> {
+            if (pedido != pedidoCuadro) return;
+            try {
+                Bitmap b = Conversor.cuadroEn(this, origen, inicio);
+                pantalla.post(() -> { if (pedido == pedidoCuadro) { cuadro = b; recorte.imagen(b); } });
+            } catch (IOException | RuntimeException e) {
+                // se queda la imagen anterior
+            }
+        });
+    }
+
+    private void escuchar() {
+        if (reproductor != null) { callar(); return; }
+        try {
+            reproductor = new MediaPlayer();
+            reproductor.setDataSource(this, sonido);
+            reproductor.prepare();
+            reproductor.setOnSeekCompleteListener(r -> r.start());
+            reproductor.seekTo(tramo.inicio(), MediaPlayer.SEEK_CLOSEST);
+            escuchar.setText("Parar");
+            pantalla.postDelayed(parar, tramo.fin() - tramo.inicio());
+        } catch (IOException | RuntimeException e) {
+            callar();
+            estado.setText("No se pudo reproducir el sonido.");
+        }
+    }
+
+    private final Runnable parar = this::callar;
+
+    private void callar() {
+        pantalla.removeCallbacks(parar);
+        if (reproductor != null) reproductor.release();
+        reproductor = null;
+        escuchar.setText("Escuchar");
+    }
+
+    private void elegirSonido() {
+        callar();
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/*"}), ELEGIR_SONIDO);
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent datos) {
+        super.onActivityResult(pedido, resultado, datos);
+        if (pedido != ELEGIR_SONIDO || resultado != RESULT_OK || datos == null || datos.getData() == null) return;
+        Uri nuevo = datos.getData();
+        ocupado(true, "Abriendo el sonido…");
+        trabajo.execute(() -> {
+            int d = 0;
+            try {
+                if (Sonido.tiene(this, nuevo)) d = Conversor.duracion(this, nuevo);
+            } catch (IOException e) {
+                // se avisa abajo
+            }
+            int total = d;
+            pantalla.post(() -> {
+                ocupado(false, total > 0 ? "" : "Ese archivo no tiene sonido.");
+                if (total <= 0) return;
+                sonido = nuevo;
+                tramo.total(total);
+                textos();
+            });
+        });
+    }
+
+    private void crear() {
+        callar();
+        ocupado(true, "Creando… 0 %");
+        int inicio = tramo.inicio(), fin = tramo.fin();
+        RectF r = recorte.recorte();
+        boolean quieta = fija;
+        Uri audio = sonido;
+        Bitmap imagen = cuadro;
+        trabajo.execute(() -> {
+            File temporal = new File(getCacheDir(), "sonido.m4a");
+            try {
+                Bitmap icono = Conversor.encuadrar(imagen, r);
+                byte[] webp = quieta ? Conversor.fijo(icono) : Conversor.animado(this, origen, inicio, fin, r,
+                        n -> pantalla.post(() -> estado.setText("Creando… " + n + " %")));
+                if (audio != null) Sonido.guardar(this, audio, inicio, fin, temporal);
+                Paquete.anadir(this, quieta ? Paquete.FIJOS : Paquete.ANIMADOS, webp, audio == null ? null : temporal, icono);
+                pantalla.post(() -> {
+                    if (isDestroyed()) return;
+                    startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                    finish();
+                });
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                String motivo = e instanceof IOException ? e.getMessage() : "Prueba con un fragmento más corto";
+                pantalla.post(() -> ocupado(false, "No se pudo crear. " + motivo + "."));
+            }
+        });
+    }
+
+    private void ocupado(boolean si, String texto) {
+        estado.setText(texto);
+        for (View v : new View[]{crear, tipo, escuchar, cambiarSonido, tramo}) Ui.activar(v, !si);
+        recorte.setEnabled(!si);
+        if (si) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void fallo(String texto) {
+        ocupado(true, texto);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        tiempo.setText("");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        callar();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        trabajo.shutdown();
+    }
+}
