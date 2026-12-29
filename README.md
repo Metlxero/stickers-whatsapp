@@ -25,7 +25,7 @@ No pide permisos de administrador. Descarga unos 150 MB y lo guarda todo en `%LO
 
 1. Abre el ZIP y haz doble clic en **Instalar en Mac**.
 2. Si macOS lo bloquea, ve a Ajustes del Sistema, **Privacidad y seguridad**, y pulsa **Abrir igualmente**.
-3. Al terminar, abre **Stickers WhatsApp** desde Aplicaciones.
+3. Al terminar se abre sola. Después la encuentras en Aplicaciones, como **Stickers WhatsApp**.
 
 No pide contraseña. Descarga unos 120 MB y lo guarda todo en `~/Library/Application Support/Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y la aplicación.
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Instala Stickers WhatsApp para el usuario actual, en Mac con chip Apple o con Intel.
 # No usa Homebrew ni pide contraseña. Para actualizar, ejecútalo otra vez.
+# Este archivo basta: si no encuentra al lado el resto del programa, lo descarga.
 set -euo pipefail
 ORIGEN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESTINO="${STICKERS_DESTINO:-$HOME/Library/Application Support/Stickers WhatsApp}"
@@ -37,6 +38,13 @@ bajar() { curl -fL --retry 3 --connect-timeout 20 --progress-bar -o "$2" "$1"; }
 comprobar() {   # archivo, huella SHA-256 oficial
   [ -n "$2" ] && [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$2" ] || { echo "Una descarga llegó dañada. Vuelve a intentarlo."; return 1; }
 }
+
+if [ ! -f "$ORIGEN/sticker.py" ]; then
+  echo "Descargando el programa."
+  bajar "https://github.com/Metlxero/stickers-whatsapp/archive/refs/heads/pagina-local.zip" "$TMP/programa.zip"
+  ditto -x -k "$TMP/programa.zip" "$TMP/programa"
+  ORIGEN="$TMP/programa/stickers-whatsapp-pagina-local"
+fi
 
 echo "1 de 4  Copiando el programa."
 mkdir -p "$HERRAMIENTAS/bin"
@@ -84,4 +92,8 @@ mv -f "$TMP/yt-dlp" "$HERRAMIENTAS/bin/yt-dlp"
 bash "$DESTINO/launcher/crear-app.sh" "$APPS"
 
 echo
-echo "Listo. Abre «Stickers WhatsApp» desde Aplicaciones."
+echo "Listo. «Stickers WhatsApp» está en Aplicaciones."
+if [ -z "${STICKERS_DESTINO:-}${STICKERS_SIN_ABRIR:-}" ]; then
+  echo "Se abre ahora. Ya puedes cerrar esta ventana."
+  open "$APPS/Stickers WhatsApp.app"
+fi
