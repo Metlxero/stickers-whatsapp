@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Stickers para WhatsApp</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Stickers para WhatsApp</h1>
+  <button id="reset" type="button" class="quiet" hidden>Usar otro video</button>
+</header>
+
+<main>
+  <section id="intake" aria-label="Elegir video o imagen">
+    <form id="link-form" novalidate>
+      <label for="link">Enlace de TikTok</label>
+      <div class="row">
+        <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://vm.tiktok.com/…" aria-describedby="intake-status">
+        <button class="primary">Traer video</button>
+      </div>
+    </form>
+    <label id="drop" for="file">
+      <strong>Suelta aquí un video, una foto o un GIF</strong>
+      <span>También puedes hacer clic para elegirlo. Máximo 500 MB.</span>
+      <input id="file" type="file" accept="video/*,image/*" aria-describedby="intake-status">
+    </label>
+    <p id="intake-status" class="status" role="status"></p>
+    <p class="note">Usa contenido tuyo o que tengas permiso para usar.</p>
+  </section>
+
+  <section id="editor" aria-label="Editar sticker" hidden>
+    <div class="stage-col">
+      <div id="stage">
+        <video id="video" playsinline hidden></video>
+        <img id="image" alt="Imagen cargada" hidden>
+        <div id="box" tabindex="0" role="group" aria-label="Encuadre. Muévelo con las flechas y cambia el tamaño con más y menos." hidden></div>
+      </div>
+      <p id="author" class="note"></p>
+    </div>
+
+    <div class="controls">
+      <fieldset id="trim">
+        <legend>Fragmento <output id="length"></output></legend>
+        <div id="timeline">
+          <div id="strip"></div>
+          <div id="shade-l" class="shade"></div>
+          <div id="shade-r" class="shade"></div>
+          <div id="window"></div>
+          <div id="head"></div>
+          <input id="r-start" type="range" min="0" step="0.1" aria-label="Inicio del fragmento">
+          <input id="r-end" type="range" min="0" step="0.1" aria-label="Final del fragmento">
+        </div>
+        <div class="row times">
+          <label>Inicio <input id="n-start" type="number" min="0" step="0.1"></label>
+          <label>Final <input id="n-end" type="number" min="0" step="0.1"></label>
+          <button id="play" type="button">Reproducir fragmento</button>
+        </div>
+        <p class="note">Máximo 10 segundos.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Encuadre</legend>
+        <div class="choices">
+          <label><input type="radio" name="frame" value="fit" checked><span>Completo</span></label>
+          <label><input type="radio" name="frame" value="crop"><span>Recorte cuadrado</span></label>
+        </div>
+        <label id="size-row" hidden>Tamaño del recorte <input id="size" type="range" min="20" max="100" step="1" value="100"></label>
+      </fieldset>
+
+      <button id="make" type="button" class="primary big">Crear sticker</button>
+      <p id="make-status" class="status" role="status"></p>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="results-title" hidden>
+    <h2 id="results-title" tabindex="-1">Listo</h2>
+    <div class="cards">
+      <article>
+        <div class="checker"><img id="out-sticker" alt="Sticker creado"></div>
+        <h3>Sticker sin sonido</h3>
+        <p id="sticker-info" class="note"></p>
+        <div class="row"><a id="dl-sticker" class="btn" download>Descargar</a><button id="sh-sticker" type="button" hidden>Compartir</button></div>
+      </article>
+      <article id="video-card">
+        <div class="checker"><video id="out-video" controls loop playsinline></video></div>
+        <h3>Video con sonido</h3>
+        <p id="video-info" class="note"></p>
+        <div class="row"><a id="dl-video" class="btn" download>Descargar</a><button id="sh-video" type="button" hidden>Compartir</button></div>
+        <p class="note">Pásalo al celular. En WhatsApp abre los stickers, toca Crear, elige este video y activa su sonido.</p>
+      </article>
+      <p id="no-audio" class="note" hidden>Este archivo no tiene sonido, así que solo hay sticker.</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -728,6 +728,12 @@ def inspect_source(path, workdir, max_seconds=MAX_SECONDS):
     return path, in_args, animated, duration, avg_fps, fmt_name or codec, None
 
 
+def crop_box_filter(box):
+    """Filtro de FFmpeg para un recorte (x, y, ancho, alto) en fracciones de 0 a 1 de la imagen."""
+    x, y, w, h = box
+    return f"crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f}"
+
+
 def encode(
     src,
     in_args,
@@ -739,6 +745,7 @@ def encode(
     quality,
     start=0.0,
     crop=False,
+    crop_box=None,
     fmt_name="",
     preserve_vfr=False,
 ):
@@ -765,6 +772,8 @@ def encode(
     if animated and fps > 0 and not preserve_vfr:
         filters.append(f"fps={fps}")
     filters.append("format=rgba")
+    if crop_box:
+        filters.append(crop_box_filter(crop_box))
 
     if crop:
         filters.append(
@@ -1055,6 +1064,7 @@ def convert(
     start=0.0,
     max_duration=MAX_SECONDS,
     crop=False,
+    crop_box=None,
     force_static=False,
     source_meta=None,
 ):
@@ -1075,6 +1085,7 @@ def convert(
         webp_info is not None
         and start <= 0.0
         and not crop
+        and not crop_box
         and webp_info["animated"] == animated
         and webp_info["width"] == SIZE
         and webp_info["height"] == SIZE
@@ -1148,6 +1159,7 @@ def convert(
                 quality=quality,
                 start=start,
                 crop=crop,
+                crop_box=crop_box,
                 fmt_name=fmt_name,
                 preserve_vfr=preserve_vfr,
             ),

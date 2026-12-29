@@ -1,14 +1,31 @@
 # Stickers para WhatsApp
 
-Convierte stickers de TikTok, fotos, GIF y videos en stickers de 512x512 para WhatsApp. Funciona en la terminal de macOS.
+Convierte videos, fotos, GIF y enlaces de TikTok en stickers de 512x512 para WhatsApp. Funciona en macOS, con una página local o desde la terminal.
 
 ## Requisitos
 
 - Python 3
-- ffmpeg: `brew install ffmpeg`
-- Opcionales: `yt-dlp`, como ayuda con los enlaces de video, y `pillow`, para leer algunos WebP animados.
+- ffmpeg con WebP: `brew install ffmpeg-full` (la versión `ffmpeg` de Homebrew puede no incluirlo)
+- Para los enlaces de TikTok: `brew install yt-dlp`
+- Opcional: `pillow`, para leer algunos WebP animados
 
-## Uso
+## Página local
+
+Haz doble clic en `abrir.command` o ejecuta:
+
+```bash
+python3 web.py
+```
+
+1. Pega un enlace de TikTok o suelta un archivo.
+2. Elige el fragmento, de hasta 10 segundos, y el encuadre.
+3. Descarga el sticker sin sonido y, si el original tiene audio, un video corto con sonido.
+
+El archivo de un sticker no puede llevar audio. Para tener un sticker con sonido, pasa el video corto al celular y créalo desde WhatsApp, si tu versión ya incluye esa función.
+
+La página solo se abre en tu computadora y borra los archivos temporales al cerrarse.
+
+## Terminal
 
 ```bash
 python3 sticker.py "ENLACE_O_ARCHIVO" -o mi-sticker.webp
@@ -25,4 +42,4 @@ python3 sticker.py "ENLACE_O_ARCHIVO" -o mi-sticker.webp
 
 El programa baja la calidad y los fotogramas hasta que el sticker animado pese menos de 500 KB, o menos de 100 KB si no se mueve.
 
-Úsalo con contenido que tengas derecho a descargar.
+Úsalo con contenido que tengas derecho a descargar. Las condiciones de TikTok limitan la descarga automática, así que este proyecto es para uso personal.
