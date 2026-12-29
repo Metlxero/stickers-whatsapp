@@ -78,7 +78,7 @@ tocar "Imagen fija"; esperar "Con movimiento"; esperar "Escuchar"; sleep 1; foto
 # Un paquete nuevo, con el nombre que se escriba
 tocar "Paquete: "; esperar "¿En qué paquete va?"; foto 5d-paquetes
 tocar "Paquete nuevo"; esperar "Es el nombre que se ver"; adb shell input text Memes; sleep 1; foto 5e-nombre
-tocar "Guardar"; esperar "Paquete: Memes"
+tocar "GUARDAR"; esperar "Paquete: Memes"
 tocar "Crear sticker"; sleep 2; foto 6-creando
 for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 [ "$(animados)" -gt "$ANTES" ]

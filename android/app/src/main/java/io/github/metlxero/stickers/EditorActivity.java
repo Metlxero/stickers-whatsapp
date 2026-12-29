@@ -108,7 +108,7 @@ public final class EditorActivity extends Activity {
         estado.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Ui.poner(l, estado, 16);
         destino = Ui.boton(this, "", false, v -> elegirPaquete());
-        destino.setSingleLine();
+        destino.setMaxLines(1);   // setSingleLine le quitaría la altura mínima
         destino.setEllipsize(TextUtils.TruncateAt.END);
         Ui.poner(l, destino, 8);
         crear = Ui.boton(this, "Crear sticker", true, v -> crear());
