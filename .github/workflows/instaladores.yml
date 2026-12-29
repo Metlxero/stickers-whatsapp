@@ -1,7 +1,7 @@
 name: Instaladores
 on:
   push:
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "android/**", ".github/workflows/android.yml"]
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,12 @@ jobs:
       - name: Instalar otra vez, como al actualizar
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File instaladores\windows.ps1 -SinAbrir
+      - name: Instalar solo con el archivo del instalador
+        shell: cmd
+        run: |
+          mkdir "%RUNNER_TEMP%\solo"
+          copy "Instalar en Windows.bat" "%RUNNER_TEMP%\solo\"
+          call "%RUNNER_TEMP%\solo\Instalar en Windows.bat" -SinAbrir < nul
       - name: Acceso directo
         shell: powershell
         run: |
@@ -46,9 +52,13 @@ jobs:
       - name: Marcar los archivos como descargados de internet
         run: find . -path ./.git -prune -o -type f -exec xattr -w com.apple.quarantine "0081;00000000;Safari;" {} +
       - name: Instalar
-        run: bash "Instalar en Mac.command"
+        run: STICKERS_SIN_ABRIR=1 bash "Instalar en Mac.command"
       - name: Instalar otra vez, como al actualizar
-        run: bash "Instalar en Mac.command"
+        run: STICKERS_SIN_ABRIR=1 bash "Instalar en Mac.command"
+      - name: Instalar solo con el archivo del instalador
+        run: |
+          mkdir "$RUNNER_TEMP/solo" && cp "Instalar en Mac.command" "$RUNNER_TEMP/solo/"
+          STICKERS_SIN_ABRIR=1 bash "$RUNNER_TEMP/solo/Instalar en Mac.command"
       - name: Usar la copia instalada
         run: |
           d="$HOME/Library/Application Support/Stickers WhatsApp"
