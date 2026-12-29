@@ -44,7 +44,7 @@ python3 -m http.server 8123 --directory android/app/src/androidTest/assets >/dev
 adb logcat -c
 adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d -s System.out:I | grep STICKER | tee resultados/tamano.txt || true
-grep -q '^OK (7 tests)' resultados/pruebas.txt
+grep -q '^OK (8 tests)' resultados/pruebas.txt
 
 adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento"'; sleep 1; foto 2-inicio
 tocar "Añadir a WhatsApp"; esperar "WhatsApp no está instalado"; foto 3-sin-whatsapp
@@ -68,11 +68,12 @@ for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 [ "$(animados)" -gt "$ANTES" ]
 esperar 'Con movimiento"'; sleep 1; foto 7-creado
 
-for x in $(adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -E '\.(webp|m4a)$' | tail -2); do
+for x in $(adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -E '\.(webp|opus)$' | tail -2); do
   adb exec-out run-as $APP cat files/paquetes/animados/$x > resultados/$x
 done
 webpinfo -summary resultados/*.webp | head -30
-ffprobe -v error -show_entries stream=codec_name,channels:format=duration,size -of compact resultados/*.m4a
+ffprobe -v error -show_entries stream=codec_name,channels:format=duration,size -of compact resultados/*.opus
+opusinfo resultados/*.opus | tee resultados/opusinfo.txt; ! grep -i warning resultados/opusinfo.txt
 if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La app se cerró sola"; exit 1; fi
 
 # La versión que se reparte, con una firma de usar y tirar: se instala limpia y crea un sticker

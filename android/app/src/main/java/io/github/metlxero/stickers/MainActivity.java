@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageDecoder;
@@ -14,6 +15,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.Log;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -24,10 +26,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Los dos paquetes y el botón para pasarlos a WhatsApp. */
 public final class MainActivity extends Activity {
     private static final int ELEGIR = 1, WHATSAPP = 2;
+    private static final AtomicBoolean convirtiendo = new AtomicBoolean();
     private LinearLayout lista;
     private MediaPlayer reproductor;
 
@@ -40,6 +44,18 @@ public final class MainActivity extends Activity {
         ScrollView s = new ScrollView(this);
         s.addView(lista);
         setContentView(s);
+        if (convirtiendo.compareAndSet(false, true)) {
+            Context c = getApplicationContext();
+            new Thread(() -> {
+                try {
+                    Paquete.pasarAOpus(c);
+                } catch (IOException | RuntimeException e) {
+                    Log.w("Stickers", "No se convirtió un sonido", e);
+                } finally {
+                    convirtiendo.set(false);
+                }
+            }).start();
+        }
     }
 
     @Override
@@ -113,8 +129,12 @@ public final class MainActivity extends Activity {
         return v;
     }
 
-    private void sonar(Paquete p, Paquete.Sticker s) {
+    private void sonar(Paquete anterior, Paquete.Sticker tocado) {
         callar();
+        // Al actualizar la app, el sonido puede haber cambiado de formato con la pantalla abierta
+        Paquete p = Paquete.abrir(this, anterior.id);
+        Paquete.Sticker s = tocado;
+        for (Paquete.Sticker x : p.stickers) if (x.imagen.equals(tocado.imagen)) s = x;
         if (s.sonido == null) {
             Toast.makeText(this, "No tiene sonido. Mantén pulsado para borrarlo", Toast.LENGTH_SHORT).show();
             return;
@@ -193,7 +213,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void pasar(Paquete p) {
+    private void pasar(Paquete anterior) {
+        Paquete p = Paquete.abrir(this, anterior.id);
+        if (p.tieneM4a() && convirtiendo.get()) {
+            aviso("Se están preparando los sonidos. Inténtalo en unos segundos.");
+            return;
+        }
         String app = instalada("com.whatsapp") ? "com.whatsapp" : instalada("com.whatsapp.w4b") ? "com.whatsapp.w4b" : null;
         if (app == null) {
             aviso("WhatsApp no está instalado en este celular.");

@@ -68,7 +68,7 @@ public final class StickerProvider extends ContentProvider {
         List<String> ruta = uri.getPathSegments();
         String ultimo = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment();
         if (ruta.size() == 3) {
-            return ultimo.endsWith(".webp") ? "image/webp" : ultimo.endsWith(".m4a") ? "audio/mp4" : "image/png";
+            return ultimo.endsWith(".webp") ? "image/webp" : ultimo.endsWith(".opus") ? "audio/ogg" : ultimo.endsWith(".m4a") ? "audio/mp4" : "image/png";
         }
         String clase = ruta.size() == 2 && ruta.get(0).equals("metadata") ? "item" : "dir";
         return "vnd.android.cursor." + clase + "/vnd." + AUTORIDAD + "." + (ruta.isEmpty() ? "" : ruta.get(0));

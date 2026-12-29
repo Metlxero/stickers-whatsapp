@@ -3,22 +3,19 @@ package io.github.metlxero.stickers;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.media.MediaMuxer;
 import android.net.Uri;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 
-/** Recorta el sonido y lo guarda como M4A mono, sin lista de edición, como pide WhatsApp. */
+/** Recorta el sonido y lo guarda como Opus mono. WhatsApp rechazó los M4A que crea Android. */
 final class Sonido {
     private static final long ESPERA_US = 10_000;
 
@@ -41,8 +38,7 @@ final class Sonido {
         short[] pcm = decodificar(c, uri, inicioMs * 1000L, finMs * 1000L, frecuencia);
         if (pcm.length == 0) throw new IOException("Ese fragmento no tiene sonido");
         nivelar(pcm);
-        codificar(pcm, frecuencia[0], destino);
-        quitarListaDeEdicion(destino);
+        Files.write(destino.toPath(), Opus.archivo(pcm, frecuencia[0]));
     }
 
     private static int pista(MediaExtractor e) {
@@ -134,84 +130,5 @@ final class Sonido {
         for (short v : pcm) pico = Math.max(pico, Math.abs((int) v));
         float ganancia = Math.min(3f, 29000f / pico);
         for (int i = 0; i < pcm.length; i++) pcm[i] = (short) Math.round(pcm[i] * ganancia);
-    }
-
-    private static void codificar(short[] pcm, int hz, File destino) throws IOException {
-        MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, hz, 1);
-        f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, 64_000);
-        f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384);
-        MediaCodec codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
-        MediaMuxer mux = new MediaMuxer(destino.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-        try {
-            codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            codec.start();
-            int leidos = 0, pista = -1;
-            boolean sinEntrada = false;
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            while (true) {
-                if (!sinEntrada) {
-                    int i = codec.dequeueInputBuffer(ESPERA_US);
-                    if (i >= 0) {
-                        ShortBuffer b = codec.getInputBuffer(i).order(ByteOrder.nativeOrder()).asShortBuffer();
-                        int n = Math.min(b.remaining(), pcm.length - leidos);
-                        b.put(pcm, leidos, n);
-                        long us = leidos * 1_000_000L / hz;
-                        leidos += n;
-                        sinEntrada = leidos == pcm.length;
-                        codec.queueInputBuffer(i, 0, n * 2, us, sinEntrada ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
-                    }
-                }
-                int o = codec.dequeueOutputBuffer(info, ESPERA_US);
-                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    pista = mux.addTrack(codec.getOutputFormat());
-                    mux.start();
-                } else if (o >= 0) {
-                    boolean config = (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
-                    if (info.size > 0 && !config) mux.writeSampleData(pista, codec.getOutputBuffer(o), info);
-                    codec.releaseOutputBuffer(o, false);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
-                }
-            }
-            mux.stop();
-        } catch (RuntimeException ex) {
-            throw new IOException("No se pudo guardar el sonido", ex);
-        } finally {
-            codec.release();
-            mux.release();
-        }
-    }
-
-    /** WhatsApp rechaza los M4A con lista de edición: se marca como espacio libre, sin mover nada. */
-    static void quitarListaDeEdicion(File archivo) throws IOException {
-        try (RandomAccessFile f = new RandomAccessFile(archivo, "rw")) {
-            recorrer(f, 0, f.length());
-        }
-    }
-
-    private static void recorrer(RandomAccessFile f, long desde, long hasta) throws IOException {
-        long p = desde;
-        while (p + 8 <= hasta) {
-            f.seek(p);
-            long tam = f.readInt() & 0xFFFFFFFFL;
-            byte[] nombre = new byte[4];
-            f.readFully(nombre);
-            String tipo = new String(nombre, StandardCharsets.US_ASCII);
-            int cabecera = 8;
-            if (tam == 1) {
-                tam = f.readLong();
-                cabecera = 16;
-            } else if (tam == 0) {
-                tam = hasta - p;
-            }
-            if (tam < cabecera) return;
-            if (tipo.equals("edts")) {
-                f.seek(p + 4);
-                f.write("free".getBytes(StandardCharsets.US_ASCII));
-            } else if (tipo.equals("moov") || tipo.equals("trak")) {
-                recorrer(f, p + cabecera, Math.min(hasta, p + tam));
-            }
-            p += tam;
-        }
     }
 }

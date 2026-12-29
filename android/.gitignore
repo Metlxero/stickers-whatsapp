@@ -5,3 +5,5 @@ local.properties
 *.jks
 *.keystore
 app/src/androidTest/assets/
+app/src/androidTest/java/com/example/samplestickerapp/*
+!app/src/androidTest/java/com/example/samplestickerapp/ReglasDeWhatsAppTest.java

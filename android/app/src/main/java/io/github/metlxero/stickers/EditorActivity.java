@@ -263,7 +263,7 @@ public final class EditorActivity extends Activity {
         Uri audio = sonido;
         Bitmap imagen = cuadro;
         trabajo.execute(() -> {
-            File temporal = new File(getCacheDir(), "sonido.m4a");
+            File temporal = new File(getCacheDir(), "sonido.opus");
             try {
                 Bitmap icono = Conversor.encuadrar(imagen, r);
                 byte[] webp = quieta ? Conversor.fijo(icono) : Conversor.animado(this, origen, inicio, fin, r,

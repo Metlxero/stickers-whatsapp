@@ -1,7 +1,6 @@
 package io.github.metlxero.stickers;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -50,7 +49,7 @@ public class ConversionTest {
     }
 
     private File sonido() throws Exception {
-        File f = new File(c.getCacheDir(), "s.m4a");
+        File f = new File(c.getCacheDir(), "s.opus");
         Sonido.guardar(c, video, 1000, 10900, f);
         return f;
     }
@@ -62,7 +61,8 @@ public class ConversionTest {
         assertTrue("dura " + ms, ms > 9700 && ms <= 10000);
         assertTrue("pesa " + f.length(), f.length() <= 256 * 1024);
         String datos = new String(Files.readAllBytes(f.toPath()), StandardCharsets.ISO_8859_1);
-        assertFalse("tiene lista de edición", datos.contains("edts"));
+        assertTrue("no es Ogg Opus", datos.startsWith("OggS") && datos.startsWith("OpusHead", 28));
+        assertTrue("no se vuelve a leer", Sonido.tiene(c, Uri.fromFile(f)));
     }
 
     @Test
