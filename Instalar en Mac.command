@@ -40,10 +40,11 @@ comprobar() {   # archivo, huella SHA-256 oficial
 
 echo "1 de 4  Copiando el programa."
 mkdir -p "$HERRAMIENTAS/bin"
-# cp -X: la copia instalada no arrastra la marca de «descargado de internet»
 for f in sticker.py web.py web launcher; do
   rm -rf "${DESTINO:?}/$f"
-  cp -RX "$ORIGEN/$f" "$DESTINO/$f"
+  cp -R "$ORIGEN/$f" "$DESTINO/$f"
+  # Quien ejecuta el instalador ya lo autorizó: la copia no necesita otro aviso de «descargado de internet»
+  xattr -dr com.apple.quarantine "$DESTINO/$f" 2>/dev/null || true
 done
 
 if [ "$(cat "$HERRAMIENTAS/python.txt" 2>/dev/null || true)" = "$PY_VERSION $ARCH" ]; then
