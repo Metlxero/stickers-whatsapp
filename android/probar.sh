@@ -44,7 +44,6 @@ python3 -m http.server 8123 --directory android/app/src/androidTest/assets >/dev
 adb logcat -c
 adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d -s System.out:I | grep STICKER | tee resultados/tamano.txt || true
-adb logcat -d -s Stickers:I | tee resultados/sonidos.txt | grep Sonido || true
 grep -q '^OK (9 tests)' resultados/pruebas.txt
 
 adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento"'; sleep 1; foto 2-inicio

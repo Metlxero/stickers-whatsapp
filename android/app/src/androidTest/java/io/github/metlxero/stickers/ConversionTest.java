@@ -143,7 +143,7 @@ public class ConversionTest {
         }
     }
 
-    /** En Android 9, un fragmento corto desde el principio salía vacío. */
+    /** El video suena sin pausa: en Android 9 se perdía el primer segundo. */
     @Test
     public void losSonidosCortosSalenEnteros() throws Exception {
         for (int[] t : new int[][]{{0, 500}, {0, 9900}, {200, 800}, {11000, 11900}}) {
@@ -152,6 +152,15 @@ public class ConversionTest {
             int ms = Conversor.duracion(c, Uri.fromFile(f));
             System.out.println("STICKER sonido " + t[0] + "-" + t[1] + ": " + ms + " ms");
             assertTrue(t[0] + "-" + t[1] + " dura " + ms, Math.abs(ms - (t[1] - t[0])) < 30);
+            int[] hz = new int[1];
+            short[] pcm = Sonido.decodificar(c, Uri.fromFile(f), 0, ms * 1000L, hz);
+            int tramo = hz[0] / 20;
+            // Se deja fuera el último tramo, donde puede acabar el sonido
+            for (int i = 0; i + 2 * tramo <= pcm.length; i += tramo) {
+                int pico = 0;
+                for (int k = i; k < i + tramo; k++) pico = Math.max(pico, Math.abs((int) pcm[k]));
+                assertTrue(t[0] + "-" + t[1] + " calla en " + i * 1000L / hz[0] + " ms: " + pico, pico > 2000);
+            }
         }
     }
 }

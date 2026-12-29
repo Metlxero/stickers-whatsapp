@@ -6,7 +6,6 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
-import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,8 +18,6 @@ import java.util.Arrays;
 /** Recorta el sonido y lo guarda como Opus mono. WhatsApp rechazó los M4A que crea Android. */
 final class Sonido {
     private static final long ESPERA_US = 10_000;
-    /** Android 9 pierde el final si la entrada se corta justo en el límite: se le da un poco más y se descarta. */
-    private static final long MARGEN_US = 500_000;
 
     private Sonido() {}
 
@@ -44,6 +41,18 @@ final class Sonido {
         Files.write(destino.toPath(), Opus.archivo(pcm, frecuencia[0]));
     }
 
+    /**
+     * El códec recorta el relleno que indica el archivo. Android 9 lo calcula con la escala de tiempo
+     * equivocada y silencia el primer segundo; un relleno real nunca llega a una décima.
+     */
+    private static void corregirRecortes(MediaFormat f) {
+        if (f.containsKey("encoder-delay")
+                && f.getInteger("encoder-delay") > f.getInteger(MediaFormat.KEY_SAMPLE_RATE) / 10) {
+            f.setInteger("encoder-delay", 0);
+        }
+        if (f.containsKey("encoder-padding")) f.setInteger("encoder-padding", 0);
+    }
+
     private static int pista(MediaExtractor e) {
         for (int i = 0; i < e.getTrackCount(); i++) {
             String tipo = e.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
@@ -52,7 +61,7 @@ final class Sonido {
         return -1;
     }
 
-    private static short[] decodificar(Context c, Uri uri, long inicioUs, long finUs, int[] frecuencia) throws IOException {
+    static short[] decodificar(Context c, Uri uri, long inicioUs, long finUs, int[] frecuencia) throws IOException {
         MediaExtractor e = new MediaExtractor();
         MediaCodec codec = null;
         try {
@@ -63,6 +72,7 @@ final class Sonido {
             MediaFormat formato = e.getTrackFormat(pista);
             e.seekTo(inicioUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             codec = MediaCodec.createDecoderByType(formato.getString(MediaFormat.KEY_MIME));
+            corregirRecortes(formato);
             codec.configure(formato, null, null, 0);
             codec.start();
             int hz = formato.getInteger(MediaFormat.KEY_SAMPLE_RATE);
@@ -70,8 +80,6 @@ final class Sonido {
             boolean flotante = false;
             short[] salida = null;
             int escritos = 0;
-            int entradas = 0, salidas = 0;
-            long primera = 0;
             boolean sinEntrada = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             while (true) {
@@ -79,11 +87,10 @@ final class Sonido {
                     int i = codec.dequeueInputBuffer(ESPERA_US);
                     if (i >= 0) {
                         int n = e.readSampleData(codec.getInputBuffer(i), 0);
-                        if (n < 0 || e.getSampleTime() > finUs + MARGEN_US) {
+                        if (n < 0 || e.getSampleTime() > finUs) {
                             codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             sinEntrada = true;
                         } else {
-                            if (entradas++ == 0) primera = e.getSampleTime();
                             codec.queueInputBuffer(i, 0, n, e.getSampleTime(), 0);
                             e.advance();
                         }
@@ -117,12 +124,9 @@ final class Sonido {
                         }
                     }
                     codec.releaseOutputBuffer(o, false);
-                    if (salidas++ == 0) Log.i("Stickers", "Sonido: entra desde " + primera + ", sale desde " + info.presentationTimeUs);
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 || escritos == salida.length) break;
                 }
             }
-            Log.i("Stickers", "Sonido: " + entradas + " entradas, " + salidas + " salidas, última en " + info.presentationTimeUs
-                    + ", " + escritos + " muestras de " + (salida == null ? 0 : salida.length));
             frecuencia[0] = hz;
             return salida == null ? new short[0] : Arrays.copyOf(salida, escritos);
         } catch (RuntimeException ex) {
