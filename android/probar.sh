@@ -35,6 +35,12 @@ crear_con_video() {
 }
 animados() { adb shell run-as $APP find files/paquetes -name "*.webp" | tr -d '\r' | grep -c .; }
 
+# En los emuladores de GitHub a veces el lanzador no responde y su aviso tapa la app.
+# Los cierres de la app se siguen detectando en el registro.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
+
 adb install -r -t $SALIDA/debug/app-debug.apk
 adb install -r -t $SALIDA/androidTest/debug/app-debug-androidTest.apk
 adb shell am start -W -n $APP/.MainActivity; esperar "Nuevo sticker"; foto 1-vacia
