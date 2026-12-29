@@ -157,6 +157,8 @@ public class ConversionTest {
         assertEquals(1, Paquete.todos(c).size());
         Paquete.borrarPaquete(c, Paquete.FIJOS);
         assertTrue(Paquete.abrir(c, Paquete.FIJOS).version > 7);
+        // El recorrido por la pantalla, que va después, parte de paquetes con stickers
+        Muestras.llenar(c, InstrumentationRegistry.getInstrumentation().getContext());
     }
 
     @Test

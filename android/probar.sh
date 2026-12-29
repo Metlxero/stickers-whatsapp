@@ -83,7 +83,7 @@ tocar "Crear sticker"; sleep 2; foto 6-creando
 for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 [ "$(animados)" -gt "$ANTES" ]
 esperar 'Con movimiento ·'; sleep 1; foto 7-creado
-adb shell input swipe 540 1900 540 300 300; adb shell input swipe 540 1900 540 300 300; sleep 1; esperar "Memes"; foto 7a-paquete-nuevo
+for _ in 1 2 3; do adb shell input swipe 540 1900 540 300 300; done; sleep 1; esperar "Memes"; foto 7a-paquete-nuevo
 
 for x in $(adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -E '\.(webp|opus)$' | tail -2); do
   adb exec-out run-as $APP cat files/paquetes/animados/$x > resultados/$x
