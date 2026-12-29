@@ -17,15 +17,16 @@ final class Pruebas: XCTestCase {
     func testPaqueteCompleto() async throws {
         let video = try await crearVideo(segundos: 12, quieto: false)
         let todo = CGRect(x: 0, y: 0, width: 1, height: 1)
-        let paquetes = Paquetes(raiz: carpeta.appendingPathComponent("p"))
+        let ajustes = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let paquetes = Paquetes(raiz: carpeta.appendingPathComponent("p"), ajustes: ajustes)
         let tramo = Tramo(totalMs: try await Conversor.duracionMs(video))
         XCTAssertEqual(tramo.fin, 9900)
         let webp = try await Conversor.animado(video, inicioMs: 0, finMs: tramo.fin, recorte: todo) { _ in }
         let pcm = try await Sonido.leer(video, inicioMs: 0, finMs: tramo.fin)
         XCTAssertEqual(Double(pcm.count) / Sonido.hz, 9.9, accuracy: 0.03)
-        for _ in 0..<3 { try paquetes.anadir(.animados, webp: webp, sonido: pcm) }
+        for _ in 0..<3 { try paquetes.anadir(a: .animados, webp: webp, sonido: pcm) }
 
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: paquetes.paraWhatsApp(.animados)) as? [String: Any])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: paquetes.paraWhatsApp(try XCTUnwrap(paquetes.paquete("animados")))) as? [String: Any])
         XCTAssertEqual(json["animated_sticker_pack"] as? Bool, true)
         let icono = try XCTUnwrap(Data(base64Encoded: json["tray_image"] as! String))
         XCTAssertLessThanOrEqual(icono.count, 50 * 1024)
@@ -39,13 +40,44 @@ final class Pruebas: XCTestCase {
         XCTAssertLessThanOrEqual(sonido.count, 100 * 1024)
         XCTAssertEqual(duracionOpus(sonido), 9.9, accuracy: 0.03)
 
-        try dejar(webp, "animado.webp"); try dejar(sonido, "sonido.opus"); try dejar(paquetes.paraWhatsApp(.animados), "paquete.json")
+        try dejar(webp, "animado.webp"); try dejar(sonido, "sonido.opus"); try dejar(paquetes.paraWhatsApp(try XCTUnwrap(paquetes.paquete("animados"))), "paquete.json")
+
+        // Un segundo paquete con su nombre, aparte del primero
+        let gatos = Paquete.nuevo(try paquetes.revisar(nombre: "  Gatos   de casa ", animado: true), animado: true)
+        try paquetes.anadir(a: gatos, webp: webp, sonido: nil)
+        try paquetes.anadir(a: gatos, webp: webp, sonido: pcm)
+        XCTAssertEqual(paquetes.ultimo(animado: true).id, gatos.id)
+        XCTAssertThrowsError(try paquetes.revisar(nombre: "gatos de casa", animado: true))
+        XCTAssertThrowsError(try paquetes.revisar(nombre: " ", animado: true))
+        XCTAssertNoThrow(try paquetes.revisar(nombre: "Gatos de casa", animado: false))
+        let segundo = try XCTUnwrap(JSONSerialization.jsonObject(with: paquetes.paraWhatsApp(try XCTUnwrap(paquetes.paquete(gatos.id)))) as? [String: Any])
+        XCTAssertEqual(segundo["name"] as? String, "Gatos de casa")
+        XCTAssertNotEqual(segundo["identifier"] as? String, json["identifier"] as? String)
+        XCTAssertEqual((segundo["stickers"] as? [Any])?.count, 2)
+        try paquetes.renombrar(gatos.id, "Perros")
 
         // Se conserva al volver a abrir la app
-        let otra = Paquetes(raiz: carpeta.appendingPathComponent("p"))
-        XCTAssertEqual(otra.lista(.animados).count, 3)
-        try otra.borrar(otra.lista(.animados)[0], .animados)
-        XCTAssertEqual(otra.lista(.animados).count, 2)
+        let otra = Paquetes(raiz: carpeta.appendingPathComponent("p"), ajustes: ajustes)
+        XCTAssertEqual(otra.todos.map(\.nombre), ["Mis stickers animados", "Perros"])
+        try otra.borrar(otra.todos[0].stickers[0], de: "animados")
+        XCTAssertEqual(otra.paquete("animados")?.stickers.count, 2)
+        try otra.borrarPaquete(gatos.id)
+        XCTAssertNil(otra.paquete(gatos.id))
+        XCTAssertEqual(otra.paquete("animados")?.stickers.count, 2)
+        XCTAssertEqual(otra.ultimo(animado: true).id, "animados")
+    }
+
+    /// Los stickers creados con la versión 1.1, que guardaba solo la lista, no se pierden al actualizar.
+    @MainActor
+    func testPaquetesDeLaVersionAnterior() throws {
+        let vieja = carpeta.appendingPathComponent("p/fijos")
+        try FileManager.default.createDirectory(at: vieja, withIntermediateDirectories: true)
+        try Data(#"[{"id":"A","conSonido":true},{"id":"B","conSonido":false}]"#.utf8).write(to: vieja.appendingPathComponent("paquete.json"))
+        let paquetes = Paquetes(raiz: carpeta.appendingPathComponent("p"), ajustes: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+        XCTAssertEqual(paquetes.todos.map(\.nombre), ["Mis stickers"])
+        XCTAssertEqual(paquetes.todos[0].stickers.map(\.id), ["A", "B"])
+        try paquetes.renombrar("fijos", "Los de siempre")
+        XCTAssertEqual(Paquetes(raiz: carpeta.appendingPathComponent("p")).paquete("fijos")?.nombre, "Los de siempre")
     }
 
     /// WhatsApp rechaza el paquete si un sticker animado tiene un solo cuadro.

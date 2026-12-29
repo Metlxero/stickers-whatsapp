@@ -33,7 +33,7 @@ crear_con_video() {
   adb shell input swipe 540 1900 540 700 400; sleep 1
   tocar "Crear sticker"; sleep 2
 }
-animados() { adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -c '\.webp$'; }
+animados() { adb shell run-as $APP find files/paquetes -name "*.webp" | tr -d '\r' | grep -c .; }
 
 adb install -r -t $SALIDA/debug/app-debug.apk
 adb install -r -t $SALIDA/androidTest/debug/app-debug-androidTest.apk
@@ -44,9 +44,9 @@ python3 -m http.server 8123 --directory android/app/src/androidTest/assets >/dev
 adb logcat -c
 adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d -s System.out:I | grep STICKER | tee resultados/tamano.txt || true
-grep -q '^OK (9 tests)' resultados/pruebas.txt
+grep -q '^OK (10 tests)' resultados/pruebas.txt
 
-adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento"'; sleep 1; foto 2-inicio
+adb shell am start -W -n $APP/.MainActivity; esperar 'Con movimiento ·'; sleep 1; foto 2-inicio
 tocar "Añadir a WhatsApp"; esperar "WhatsApp no está instalado"; foto 3-sin-whatsapp
 adb shell input keyevent KEYCODE_BACK
 
@@ -75,10 +75,15 @@ adb shell input swipe 540 1900 540 700 400; sleep 1
 tocar "Escuchar"; esperar "Silenciar"; foto 5-editor-abajo
 tocar "Con movimiento"; esperar "Cambiar sonido"; foto 5b-fija
 tocar "Imagen fija"; esperar "Con movimiento"; esperar "Escuchar"; sleep 1; foto 5c-otra-vez
+# Un paquete nuevo, con el nombre que se escriba
+tocar "Paquete: "; esperar "¿En qué paquete va?"; foto 5d-paquetes
+tocar "Paquete nuevo"; esperar "Es el nombre que se ver"; adb shell input text Memes; sleep 1; foto 5e-nombre
+tocar "Guardar"; esperar "Paquete: Memes"
 tocar "Crear sticker"; sleep 2; foto 6-creando
 for _ in $(seq 60); do [ "$(animados)" -gt "$ANTES" ] && break; sleep 1; done
 [ "$(animados)" -gt "$ANTES" ]
-esperar 'Con movimiento"'; sleep 1; foto 7-creado
+esperar 'Con movimiento ·'; sleep 1; foto 7-creado
+adb shell input swipe 540 1900 540 300 300; adb shell input swipe 540 1900 540 300 300; sleep 1; esperar "Memes"; foto 7a-paquete-nuevo
 
 for x in $(adb shell run-as $APP ls files/paquetes/animados | tr -d '\r' | grep -E '\.(webp|opus)$' | tail -2); do
   adb exec-out run-as $APP cat files/paquetes/animados/$x > resultados/$x
@@ -103,7 +108,7 @@ esperar "Faltan 2 stickers"
 adb install -r /tmp/stickers.apk
 adb shell am start -W -n $APP/.MainActivity; esperar "Falta"; foto 7b-actualizada
 crear_con_video
-esperar 'Con movimiento"'; esperar "Falta 1 sticker"; sleep 1; foto 8-version-final
+esperar 'Con movimiento ·'; esperar "Falta 1 sticker"; sleep 1; foto 8-version-final
 if adb logcat -d -s AndroidRuntime:E | grep -A15 "Process: $APP,"; then echo "La versión final se cerró sola"; exit 1; fi
 
 # Un enlace real, como al compartir desde TikTok. TikTok puede rechazar los servidores de GitHub: solo se avisa

@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 
 import java.io.FileNotFoundException;
+import java.util.Collections;
 import java.util.List;
 
 /** Entrega los paquetes a WhatsApp con el formato de github.com/WhatsApp/stickers. */
@@ -20,21 +21,20 @@ public final class StickerProvider extends ContentProvider {
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
         List<String> ruta = uri.getPathSegments();
-        if (ruta.size() == 1 && ruta.get(0).equals("metadata")) return paquetes(Paquete.ANIMADOS, Paquete.FIJOS);
-        if (ruta.size() == 2 && ruta.get(0).equals("metadata")) return paquetes(ruta.get(1));
+        if (ruta.size() == 1 && ruta.get(0).equals("metadata")) return paquetes(Paquete.todos(getContext()));
+        if (ruta.size() == 2 && ruta.get(0).equals("metadata")) return paquetes(Collections.singletonList(Paquete.abrir(getContext(), ruta.get(1))));
         if (ruta.size() == 2 && ruta.get(0).equals("stickers")) return stickers(ruta.get(1));
         throw new IllegalArgumentException("Dirección desconocida: " + uri);
     }
 
-    private Cursor paquetes(String... ids) {
+    private Cursor paquetes(List<Paquete> lista) {
         MatrixCursor c = new MatrixCursor(new String[]{
                 "sticker_pack_identifier", "sticker_pack_name", "sticker_pack_publisher", "sticker_pack_icon",
                 "android_play_store_link", "ios_app_download_link", "sticker_pack_publisher_email",
                 "sticker_pack_publisher_website", "sticker_pack_privacy_policy_website",
                 "sticker_pack_license_agreement_website", "image_data_version",
                 "whatsapp_will_not_cache_stickers", "animated_sticker_pack"});
-        for (String id : ids) {
-            Paquete p = Paquete.abrir(getContext(), id);
+        for (Paquete p : lista) {
             if (p.stickers.size() < Paquete.MINIMO) continue;
             c.addRow(new Object[]{p.id, p.nombre(), "Stickers", Paquete.ICONO, "", "", "", "", "", "",
                     String.valueOf(p.version), 0, p.animado() ? 1 : 0});

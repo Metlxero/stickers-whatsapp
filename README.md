@@ -31,8 +31,8 @@ No pide contraseña. Descarga unos 120 MB y lo guarda todo en `~/Library/Applica
 ### Android
 
 1. Descarga [la app](https://github.com/Metlxero/stickers-whatsapp/releases/latest/download/Stickers-para-Android.apk) en un celular con Android 9 o posterior, ábrela y pulsa **Instalar**. Si lo pide, permite instalar aplicaciones desde tu navegador.
-2. Crea al menos 3 stickers del mismo tipo: con movimiento o de imagen fija.
-3. Pulsa **Añadir a WhatsApp**.
+2. Crea al menos 3 stickers del mismo tipo: con movimiento o de imagen fija. En **Paquete** eliges dónde se guarda cada uno, o creas un paquete nuevo con el nombre que quieras.
+3. Pulsa **Añadir a WhatsApp** en el paquete que quieras pasar.
 
 Para que suenen hace falta WhatsApp 2.26.48.10 o posterior. Para usar un video de TikTok, toca allí **Compartir** y elige **Stickers**, o copia el enlace y pégalo en la app. TikTok no deja descargar todos los videos.
 
@@ -47,7 +47,7 @@ El iPhone no instala el archivo directamente desde el navegador. Hay que firmarl
 1. Descarga [la app](https://github.com/Metlxero/stickers-whatsapp/releases/latest/download/Stickers-para-iPhone.ipa) en una computadora e instala [Sideloadly](https://sideloadly.io).
 2. Conecta el iPhone, arrastra el archivo a Sideloadly, escribe tu Apple ID y pulsa **Start**.
 3. En el iPhone, ve a Ajustes, **General**, **VPN y gestión de dispositivos**, y confía en tu Apple ID. Si iOS lo pide, activa el **Modo de desarrollador** en **Privacidad y seguridad**.
-4. Crea al menos 3 stickers del mismo tipo y pulsa **Añadir a WhatsApp**.
+4. Crea al menos 3 stickers del mismo tipo y pulsa **Añadir a WhatsApp**. En **Paquete** eliges dónde se guarda cada uno, o creas uno nuevo con su nombre.
 
 Con un Apple ID gratuito la app deja de abrirse a los 7 días y hay que instalarla otra vez; Sideloadly puede renovarla solo. Para que los stickers suenen hace falta WhatsApp 2.26.48.23 o posterior. Para usar un video de TikTok, copia su enlace y pulsa **Pegar** en la app.
 

@@ -16,11 +16,14 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -28,7 +31,7 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Los dos paquetes y el botón para pasarlos a WhatsApp. */
+/** Los paquetes y el botón para pasarlos a WhatsApp. */
 public final class MainActivity extends Activity {
     private static final int ELEGIR = 1, WHATSAPP = 2;
     private static final AtomicBoolean convirtiendo = new AtomicBoolean();
@@ -77,13 +80,21 @@ public final class MainActivity extends Activity {
                 16, Ui.SUAVE, false), 6);
         Ui.poner(lista, Ui.boton(this, "Nuevo sticker", true, v -> elegir()), 20);
         Ui.poner(lista, Ui.boton(this, "Pegar enlace de TikTok", false, v -> pegar()), 8);
-        paquete(Paquete.abrir(this, Paquete.ANIMADOS));
-        paquete(Paquete.abrir(this, Paquete.FIJOS));
+        for (Paquete p : Paquete.todos(this)) paquete(p);
     }
 
     private void paquete(Paquete p) {
-        if (p.stickers.isEmpty()) return;
-        Ui.poner(lista, Ui.texto(this, p.animado() ? "Con movimiento" : "Imagen fija", 20, Ui.TINTA, true), 32);
+        LinearLayout titulos = Ui.columna(this);
+        titulos.addView(Ui.texto(this, p.nombre(), 20, Ui.TINTA, true));
+        titulos.addView(Ui.texto(this, (p.animado() ? "Con movimiento" : "Imagen fija") + " · " + p.stickers.size() + " de " + Paquete.MAXIMO,
+                15, Ui.SUAVE, false));
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        cabecera.addView(titulos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView opciones = Ui.boton(this, "Opciones", false, v -> opciones(v, p));
+        opciones.setContentDescription("Opciones de " + p.nombre());
+        cabecera.addView(opciones);
+        Ui.poner(lista, cabecera, 32);
         GridLayout g = new GridLayout(this);
         g.setColumnCount(3);
         int lado = (getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 40)) / 3 - Ui.dp(this, 8);
@@ -97,6 +108,29 @@ public final class MainActivity extends Activity {
                     : "Faltan " + faltan + " stickers: WhatsApp pide al menos 3.", 15, Ui.SUAVE, false), 8);
         }
         Ui.poner(lista, boton, 12);
+    }
+
+    private void opciones(View boton, Paquete p) {
+        callar();
+        PopupMenu m = new PopupMenu(this, boton);
+        m.getMenu().add("Cambiar nombre").setOnMenuItemClickListener(x -> {
+            Ui.pedirNombre(this, "Cambiar nombre", p.nombre(), n -> { Paquete.renombrar(this, p.id, n); pintar(); });
+            return true;
+        });
+        m.getMenu().add("Borrar paquete").setOnMenuItemClickListener(x -> {
+            new AlertDialog.Builder(this).setMessage("¿Borrar «" + p.nombre() + "» y sus stickers de la aplicación?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Borrar", (d, w) -> {
+                        try {
+                            Paquete.borrarPaquete(this, p.id);
+                        } catch (IOException e) {
+                            Toast.makeText(this, "No se pudo borrar", Toast.LENGTH_SHORT).show();
+                        }
+                        pintar();
+                    }).show();
+            return true;
+        });
+        m.show();
     }
 
     private GridLayout.LayoutParams casilla(int lado) {

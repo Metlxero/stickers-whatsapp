@@ -1,6 +1,7 @@
 package io.github.metlxero.stickers;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
@@ -9,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
@@ -19,6 +21,7 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,7 +41,8 @@ public final class EditorActivity extends Activity {
     private LinearLayout columna;
     private RecorteView recorte;
     private TramoView tramo;
-    private TextView tiempo, estado, tipo, escuchar, cambiarSonido, crear;
+    private TextView tiempo, estado, tipo, escuchar, cambiarSonido, destino, crear;
+    private Paquete elegidoAnimado, elegidoFijo;   // si no se elige, el último usado
 
     @Override
     protected void onCreate(Bundle b) {
@@ -103,6 +107,10 @@ public final class EditorActivity extends Activity {
         estado = Ui.texto(this, "", 15, Ui.SUAVE, false);
         estado.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Ui.poner(l, estado, 16);
+        destino = Ui.boton(this, "", false, v -> elegirPaquete());
+        destino.setSingleLine();
+        destino.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.poner(l, destino, 8);
         crear = Ui.boton(this, "Crear sticker", true, v -> crear());
         Ui.poner(l, crear, 8);
         ScrollView s = new ScrollView(this);
@@ -186,7 +194,32 @@ public final class EditorActivity extends Activity {
                 pantalla.post(() -> { sonido = suena ? origen : null; ocupado(false, ""); tramo.total(total); textos(); });
             });
         }
+        destino.setText("Paquete: " + paquete().nombre());
         if (seMueve()) animar(); else previa.parar();
+    }
+
+    private Paquete paquete() {
+        Paquete p = fija ? elegidoFijo : elegidoAnimado;
+        return p == null ? Paquete.ultimo(this, !fija) : p;
+    }
+
+    private void ponerPaquete(Paquete p) {
+        if (p.animado()) elegidoAnimado = p; else elegidoFijo = p;
+        destino.setText("Paquete: " + p.nombre());
+    }
+
+    /** Solo salen los de su tipo: WhatsApp no deja mezclar fijos y animados. */
+    private void elegirPaquete() {
+        boolean animado = !fija;
+        List<Paquete> l = Paquete.opciones(this, animado);
+        String[] nombres = new String[l.size() + 1];
+        for (int i = 0; i < l.size(); i++) nombres[i] = l.get(i).nombre();
+        nombres[l.size()] = "Paquete nuevo…";
+        new AlertDialog.Builder(this).setTitle("¿En qué paquete va?").setItems(nombres, (d, i) -> {
+            if (i < l.size()) ponerPaquete(l.get(i));
+            else Ui.pedirNombre(this, "Paquete nuevo", "",
+                    n -> ponerPaquete(Paquete.nuevo(this, Paquete.revisar(this, n, animado, null), animado)));
+        }).setNegativeButton("Cancelar", null).show();
     }
 
     private boolean seMueve() { return esVideo && !fija && (sonido == null || sonido.equals(origen)); }
@@ -291,6 +324,7 @@ public final class EditorActivity extends Activity {
         boolean quieta = fija;
         Uri audio = sonido;
         Bitmap imagen = cuadro;
+        Paquete paquete = paquete();
         trabajo.execute(() -> {
             File temporal = new File(getCacheDir(), "sonido.opus");
             try {
@@ -298,7 +332,7 @@ public final class EditorActivity extends Activity {
                 byte[] webp = quieta ? Conversor.fijo(icono) : Conversor.animado(this, origen, inicio, fin, r,
                         n -> pantalla.post(() -> estado.setText("Creando… " + n + " %")));
                 if (audio != null) Sonido.guardar(this, audio, inicio, fin, temporal);
-                Paquete.anadir(this, quieta ? Paquete.FIJOS : Paquete.ANIMADOS, webp, audio == null ? null : temporal, icono);
+                Paquete.anadir(this, paquete, webp, audio == null ? null : temporal, icono);
                 pantalla.post(() -> {
                     if (isDestroyed()) return;
                     startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
@@ -318,7 +352,7 @@ public final class EditorActivity extends Activity {
     private void ocupado(boolean si, String texto) {
         ocupado = si;
         estado.setText(texto);
-        for (View v : new View[]{crear, tipo, escuchar, cambiarSonido, tramo}) Ui.activar(v, !si);
+        for (View v : new View[]{crear, tipo, escuchar, cambiarSonido, destino, tramo}) Ui.activar(v, !si);
         recorte.setEnabled(!si);
         if (si) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

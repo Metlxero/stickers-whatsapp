@@ -23,13 +23,13 @@ import io.github.metlxero.stickers.Muestras;
 @RunWith(AndroidJUnit4.class)
 public class ReglasDeWhatsAppTest {
     @Test
-    public void elValidadorOficialAceptaLosDosPaquetes() throws Exception {
+    public void elValidadorOficialAceptaLosPaquetes() throws Exception {
         Instrumentation i = InstrumentationRegistry.getInstrumentation();
         Context c = i.getTargetContext();
         NativeLoader.initIfUninitialized(new SystemDelegate());
         Muestras.llenar(c, i.getContext());
-        assertEquals(2, StickerPackLoader.fetchStickerPacks(c).size());
+        assertEquals(3, StickerPackLoader.fetchStickerPacks(c).size());
         Muestras.llenarAntiguos(c, i.getContext());
-        assertEquals(2, StickerPackLoader.fetchStickerPacks(c).size());
+        assertEquals(3, StickerPackLoader.fetchStickerPacks(c).size());
     }
 }

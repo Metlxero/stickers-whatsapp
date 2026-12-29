@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// Los dos paquetes y el botón para pasarlos a WhatsApp.
+/// Los paquetes y el botón para pasarlos a WhatsApp.
 struct PantallaPrincipal: View {
     @EnvironmentObject private var paquetes: Paquetes
     @StateObject private var reproductor = Reproductor()
@@ -13,6 +13,8 @@ struct PantallaPrincipal: View {
     @State private var enlace: URL?
     @State private var descargado: Archivo?
     @State private var aviso: String?
+    @State private var renombra: Paquete?
+    @State private var borra: Paquete?
 
     var body: some View {
         NavigationView {
@@ -39,8 +41,8 @@ struct PantallaPrincipal: View {
                         }
                     }
                     .padding(.top, 8)
-                    ForEach(Tipo.allCases) { t in
-                        if !paquetes.lista(t).isEmpty { paquete(t) }
+                    ForEach(paquetes.todos) { p in
+                        if !p.stickers.isEmpty { vista(p) }
                     }
                 }
                 .disabled(abriendo)
@@ -63,6 +65,16 @@ struct PantallaPrincipal: View {
             descargado = nil
         }) {
             if let enlace { PantallaEnlace(enlace: enlace) { descargado = $0 } }
+        }
+        .sheet(item: $renombra) { p in
+            NombrePaquete(titulo: "Cambiar nombre", inicial: p.nombre) { try paquetes.renombrar(p.id, $0) }
+        }
+        .confirmationDialog(borra.map { "¿Borrar «\($0.nombre)» y sus stickers de la aplicación?" } ?? "",
+                            isPresented: Binding(get: { borra != nil }, set: { if !$0 { borra = nil } }), titleVisibility: .visible, presenting: borra) { p in
+            Button("Borrar paquete", role: .destructive) {
+                do { try paquetes.borrarPaquete(p.id) } catch { aviso = "No se pudo borrar." }
+            }
+            Button("Cancelar", role: .cancel) {}
         }
         .avisar($aviso)
         .onAppear(perform: Archivo.borrarCopias)
@@ -93,27 +105,40 @@ struct PantallaPrincipal: View {
         }
     }
 
-    @ViewBuilder private func paquete(_ t: Tipo) -> some View {
-        let lista = paquetes.lista(t), faltan = Paquetes.minimo - lista.count
-        Text(t.titulo).font(.title2.bold()).padding(.top, 20)
+    @ViewBuilder private func vista(_ p: Paquete) -> some View {
+        let lista = p.stickers, faltan = Paquetes.minimo - lista.count
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.nombre).font(.title2.bold())
+                Text("\(p.animado ? "Con movimiento" : "Imagen fija") · \(lista.count) de \(Paquetes.maximo)")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu {
+                Button("Cambiar nombre", systemImage: "pencil") { reproductor.parar(); renombra = p }
+                Button("Borrar paquete", systemImage: "trash", role: .destructive) { reproductor.parar(); borra = p }
+            } label: { Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44) }
+                .accessibilityLabel("Opciones de \(p.nombre)")
+        }
+        .padding(.top, 20)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-            ForEach(lista) { s in ficha(s, t) }
+            ForEach(lista) { s in ficha(s, p.id) }
         }
         Text(faltan > 0 ? (faltan == 1 ? "Falta 1 sticker" : "Faltan \(faltan) stickers") + ": WhatsApp pide al menos 3."
              : "Toca un sticker para verlo y oírlo. Mantenlo pulsado para borrarlo.")
             .font(.subheadline).foregroundStyle(.secondary)
         Button {
             reproductor.parar()
-            do { try paquetes.pasarAWhatsApp(t) } catch { aviso = error.localizedDescription }
+            do { try paquetes.pasarAWhatsApp(p) } catch { aviso = error.localizedDescription }
         } label: { Text("Añadir a WhatsApp").ancho() }
             .buttonStyle(.borderedProminent)
             .disabled(faltan > 0)
     }
 
-    private func ficha(_ s: Sticker, _ t: Tipo) -> some View {
-        let imagen = paquetes.archivo(s.imagen, t)
+    private func ficha(_ s: Sticker, _ id: String) -> some View {
+        let imagen = paquetes.archivo(s.imagen, id)
         return Button {
-            reproductor.tocar(s, imagen: imagen, sonido: s.conSonido ? paquetes.archivo(s.m4a, t) : nil)
+            reproductor.tocar(s, imagen: imagen, sonido: s.conSonido ? paquetes.archivo(s.m4a, id) : nil)
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground))
@@ -132,9 +157,45 @@ struct PantallaPrincipal: View {
         .contextMenu {
             Button("Borrar", systemImage: "trash", role: .destructive) {
                 reproductor.parar()
-                do { try paquetes.borrar(s, t) } catch { aviso = "No se pudo borrar." }
+                do { try paquetes.borrar(s, de: id) } catch { aviso = "No se pudo borrar." }
             }
         }
+    }
+}
+
+/// Pide el nombre de un paquete, nuevo o ya creado.
+struct NombrePaquete: View {
+    let titulo: String
+    let inicial: String
+    let guardar: (String) throws -> Void
+    @Environment(\.dismiss) private var cerrar
+    @State private var nombre = ""
+    @State private var motivo: String?
+    @FocusState private var escribiendo: Bool
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField("Por ejemplo, Memes de la U", text: $nombre).focused($escribiendo).submitLabel(.done).onSubmit(aceptar)
+                } footer: { Text(motivo ?? "Es el nombre que se verá en WhatsApp.").foregroundColor(motivo == nil ? .secondary : .red) }
+            }
+            .navigationTitle(titulo)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Guardar", action: aceptar) }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .onAppear {
+            nombre = inicial
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { escribiendo = true }
+        }
+    }
+
+    private func aceptar() {
+        do { try guardar(nombre); cerrar() } catch { motivo = ((error as? Fallo)?.errorDescription ?? "No se pudo guardar") + "." }
     }
 }
 

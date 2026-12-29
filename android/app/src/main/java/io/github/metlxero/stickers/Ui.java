@@ -1,16 +1,24 @@
 package io.github.metlxero.stickers;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.io.IOException;
 
 /** Piezas comunes de las pantallas. */
 final class Ui {
@@ -48,6 +56,35 @@ final class Ui {
         });
         v.setOnClickListener(alTocar);
         return v;
+    }
+
+    interface Nombre { void guardar(String nombre) throws IOException; }
+
+    /** Pide el nombre de un paquete. Si no vale, dice por qué y deja corregirlo. */
+    static void pedirNombre(Activity a, String titulo, String inicial, Nombre alGuardar) {
+        EditText campo = new EditText(a);
+        campo.setHint("Por ejemplo, Memes de la U");
+        campo.setSingleLine();
+        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        campo.setText(inicial);
+        campo.setSelection(campo.length());
+        FrameLayout marco = new FrameLayout(a);
+        int m = dp(a, 20);
+        marco.setPadding(m, m / 2, m, 0);
+        marco.addView(campo);
+        AlertDialog d = new AlertDialog.Builder(a).setTitle(titulo).setMessage("Es el nombre que se verá en WhatsApp.").setView(marco)
+                .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        campo.requestFocus();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                alGuardar.guardar(campo.getText().toString());
+                d.dismiss();
+            } catch (IOException e) {
+                campo.setError(e.getMessage());
+            }
+        });
     }
 
     static void activar(View v, boolean si) {

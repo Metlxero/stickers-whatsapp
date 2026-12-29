@@ -67,7 +67,7 @@ public class ConversionTest {
 
     @Test
     public void elPaqueteLlegaCompletoAlProveedor() throws Exception {
-        for (Paquete.Sticker s : Paquete.abrir(c, Paquete.ANIMADOS).stickers) Paquete.borrar(c, Paquete.ANIMADOS, s.imagen);
+        Paquete.borrarPaquete(c, Paquete.ANIMADOS);
         RectF recorte = new RectF(0, 0.2f, 1, 0.8f);
         long antes = System.currentTimeMillis();
         byte[] webp = Conversor.animado(c, video, 1000, 10900, recorte, n -> { });
@@ -75,7 +75,7 @@ public class ConversionTest {
         assertTrue("pesa " + webp.length, webp.length <= Conversor.MAX_ANIMADO);
         Bitmap icono = Conversor.encuadrar(Conversor.cuadroEn(c, video, 0), recorte);
         for (int i = 0; i < 3; i++) {
-            Paquete.anadir(c, Paquete.ANIMADOS, webp, sonido(), icono);
+            Paquete.anadir(c, Paquete.abrir(c, Paquete.ANIMADOS), webp, sonido(), icono);
             Thread.sleep(5);
         }
 
@@ -105,6 +105,58 @@ public class ConversionTest {
         assertEquals(512, d.getIntrinsicWidth());
         assertEquals(512, d.getIntrinsicHeight());
         assertTrue(p.archivo(Paquete.ICONO).length() <= 50 * 1024);
+    }
+
+    @Test
+    public void cadaPaqueteTieneSuNombre() throws Exception {
+        for (Paquete p : Paquete.todos(c)) Paquete.borrarPaquete(c, p.id);
+        assertEquals(0, Paquete.todos(c).size());
+        Bitmap imagen = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
+        byte[] webp = Conversor.fijo(imagen);
+        // Como lo dejaba la versión 1.5: sin nombre ni tipo
+        File vieja = Paquete.abrir(c, Paquete.FIJOS).carpeta;
+        Files.createDirectories(vieja.toPath());
+        Files.write(new File(vieja, "a.webp").toPath(), webp);
+        Files.write(new File(vieja, "paquete.json").toPath(),
+                "{\"version\":7,\"stickers\":[{\"imagen\":\"a.webp\",\"sonido\":null}]}".getBytes(StandardCharsets.UTF_8));
+        assertEquals("Mis stickers", Paquete.todos(c).get(0).nombre());
+
+        Paquete gatos = Paquete.nuevo(c, Paquete.revisar(c, "  Gatos   de casa ", false, null), false);
+        for (int i = 0; i < 3; i++) {
+            Paquete.anadir(c, gatos, webp, null, imagen);
+            Thread.sleep(5);
+        }
+        assertEquals(gatos.id, Paquete.ultimo(c, false).id);
+        assertEquals(2, Paquete.opciones(c, false).size());
+        assertEquals(Paquete.ANIMADOS, Paquete.opciones(c, true).get(0).id);
+        for (String malo : new String[]{" ", "gatos DE casa"}) {
+            try {
+                Paquete.revisar(c, malo, false, null);
+            } catch (java.io.IOException e) {
+                continue;
+            }
+            throw new AssertionError("aceptó «" + malo + "»");
+        }
+        int antes = Paquete.abrir(c, gatos.id).version;
+        Paquete.renombrar(c, gatos.id, "Perros");
+        Uri datos = Uri.parse("content://" + StickerProvider.AUTORIDAD + "/metadata/" + gatos.id);
+        try (Cursor p = c.getContentResolver().query(datos, null, null, null, null)) {
+            assertTrue(p.moveToFirst());
+            assertEquals("Perros", p.getString(p.getColumnIndexOrThrow("sticker_pack_name")));
+            assertEquals(0, p.getInt(p.getColumnIndexOrThrow("animated_sticker_pack")));
+        }
+        assertTrue(Paquete.abrir(c, gatos.id).version > antes);
+        try {
+            Paquete.abrir(c, "../../databases");
+            throw new AssertionError("aceptó una ruta");
+        } catch (IllegalArgumentException e) {
+            // así debe ser
+        }
+        Paquete.borrarPaquete(c, gatos.id);
+        assertTrue(!gatos.carpeta.exists());
+        assertEquals(1, Paquete.todos(c).size());
+        Paquete.borrarPaquete(c, Paquete.FIJOS);
+        assertTrue(Paquete.abrir(c, Paquete.FIJOS).version > 7);
     }
 
     @Test

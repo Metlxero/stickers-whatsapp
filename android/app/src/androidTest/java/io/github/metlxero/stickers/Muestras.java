@@ -10,13 +10,14 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
-/** Llena los dos paquetes con stickers creados por la app. */
+/** Llena los paquetes con stickers creados por la app. */
 public final class Muestras {
     private Muestras() {}
 
     /** `pruebas` es el contexto de las pruebas, donde están los videos. */
     public static void llenar(Context c, Context pruebas) throws Exception {
         vaciar(c);
+        Paquete gatos = Paquete.nuevo(c, "Gatos de casa", true);
         Uri video = Uri.fromFile(copiar(c, pruebas, "prueba.mp4"));
         RectF todo = new RectF(0, 0, 1, 1);
         Bitmap imagen = Conversor.encuadrar(Conversor.cuadroEn(c, video, 0), todo);
@@ -26,8 +27,9 @@ public final class Muestras {
             File largo = new File(c.getCacheDir(), "a.opus"), corto = new File(c.getCacheDir(), "b.opus");
             Sonido.guardar(c, video, 1000, 10900, largo);
             Sonido.guardar(c, video, 0, 500, corto);
-            Paquete.anadir(c, Paquete.ANIMADOS, animado, i == 2 ? null : largo, imagen);
-            Paquete.anadir(c, Paquete.FIJOS, fijo, i == 2 ? null : corto, imagen);
+            Paquete.anadir(c, Paquete.abrir(c, Paquete.ANIMADOS), animado, i == 2 ? null : largo, imagen);
+            Paquete.anadir(c, Paquete.abrir(c, Paquete.FIJOS), fijo, i == 2 ? null : corto, imagen);
+            Paquete.anadir(c, gatos, animado, null, imagen);
             Thread.sleep(5);
         }
     }
@@ -39,7 +41,7 @@ public final class Muestras {
         Paquete p = Paquete.abrir(c, Paquete.ANIMADOS);
         byte[] webp = Files.readAllBytes(p.archivo(p.stickers.get(0).imagen).toPath());
         Bitmap imagen = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
-        Paquete.anadir(c, Paquete.ANIMADOS, webp, m4a, imagen);
+        Paquete.anadir(c, Paquete.abrir(c, Paquete.ANIMADOS), webp, m4a, imagen);
         if (!Paquete.abrir(c, Paquete.ANIMADOS).tieneM4a()) throw new AssertionError("no se guardó el M4A");
         Paquete.pasarAOpus(c);
         p = Paquete.abrir(c, Paquete.ANIMADOS);
@@ -50,9 +52,7 @@ public final class Muestras {
     }
 
     private static void vaciar(Context c) throws Exception {
-        for (String id : new String[]{Paquete.ANIMADOS, Paquete.FIJOS}) {
-            for (Paquete.Sticker s : Paquete.abrir(c, id).stickers) Paquete.borrar(c, id, s.imagen);
-        }
+        for (Paquete p : Paquete.todos(c)) Paquete.borrarPaquete(c, p.id);
     }
 
     private static File copiar(Context c, Context pruebas, String nombre) throws Exception {

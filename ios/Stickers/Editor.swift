@@ -23,11 +23,14 @@ struct Editor: View {
     @State private var buscaVideo = false
     @State private var buscaArchivo = false
     @State private var video: NSItemProvider?
+    @State private var elegidos: [Bool: Paquete] = [:]   // uno por tipo; si no hay, el último usado
+    @State private var nombra = false
 
     private var ocupado: Bool { avance != nil }
     private var animado: Bool { delVideo != nil && conMovimiento }
     /// En un video con movimiento el sonido es el suyo: así imagen y audio van juntos.
     private var sonido: URL? { animado || otroSonido == nil ? (sonidoPropio ? archivo.url : nil) : otroSonido }
+    private var destino: Paquete { elegidos[animado] ?? paquetes.ultimo(animado: animado) }
     private var usaOtro: Bool { !animado && otroSonido != nil }
 
     var body: some View {
@@ -54,6 +57,11 @@ struct Editor: View {
         }) { SelectorFotos(filtro: .videos, elegido: $video).ignoresSafeArea() }
         .fileImporter(isPresented: $buscaArchivo, allowedContentTypes: [.audio, .movie]) { r in
             ponerSonido { try Archivo(ajeno: r.get()).url }
+        }
+        .sheet(isPresented: $nombra) {
+            NombrePaquete(titulo: "Paquete nuevo", inicial: "") {
+                elegidos[animado] = .nuevo(try paquetes.revisar(nombre: $0, animado: animado), animado: animado)
+            }
         }
         .avisar($aviso)
         .onChange(of: fase) { nueva in if nueva == .active { animar() } else { previa.parar() } }
@@ -94,6 +102,16 @@ struct Editor: View {
             }
             .buttonStyle(.bordered)
             .disabled(ocupado)
+            Menu {
+                ForEach(paquetes.opciones(animado: animado)) { p in
+                    Button { elegidos[animado] = p } label: {
+                        if p.id == destino.id { Label(p.nombre, systemImage: "checkmark") } else { Text(p.nombre) }
+                    }
+                }
+                Button("Paquete nuevo…", systemImage: "plus") { nombra = true }
+            } label: { Text("Paquete: \(destino.nombre)").lineLimit(1).ancho() }
+                .buttonStyle(.bordered)
+                .disabled(ocupado)
             Button { crear() } label: { Text(avance.map { "Creando… \($0) %" } ?? "Crear sticker").ancho().monospacedDigit() }
                 .buttonStyle(.borderedProminent)
                 .disabled(ocupado)
@@ -167,6 +185,7 @@ struct Editor: View {
         previa.parar()
         guard let imagen else { return }
         let url = archivo.url, r = recorte, animado = animado, sonido = sonido
+        let destino = destino
         let video = delVideo ?? Tramo(totalMs: 1), tramoSonido = usaOtro ? tramoOtro : video
         avance = 0
         UIApplication.shared.isIdleTimerDisabled = true
@@ -183,7 +202,7 @@ struct Editor: View {
                 }
                 let (webp, pcm) = try await withTaskCancellationHandler { try await trabajo.value } onCancel: { trabajo.cancel() }
                 try Task.checkCancellation()
-                try paquetes.anadir(animado ? .animados : .fijos, webp: webp, sonido: pcm)
+                try paquetes.anadir(a: destino, webp: webp, sonido: pcm)
                 cerrar()
             } catch is CancellationError {
                 // se cerró la pantalla
