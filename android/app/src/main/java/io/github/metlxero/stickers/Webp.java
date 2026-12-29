@@ -3,6 +3,8 @@ package io.github.metlxero.stickers;
 import android.graphics.Bitmap;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.List;
 
 /** Crea WebP animados con libwebp. */
@@ -35,5 +37,17 @@ final class Webp {
         } finally {
             cerrar(a);
         }
+    }
+
+    /** Cuadros de un WebP animado; 0 si es una imagen fija. */
+    static int cuadros(byte[] webp) {
+        ByteBuffer b = ByteBuffer.wrap(webp).order(ByteOrder.LITTLE_ENDIAN);
+        int n = 0;
+        for (long p = 12; p + 8 <= webp.length; ) {
+            if (b.getInt((int) p) == 0x464D4E41) n++;   // "ANMF"
+            long tam = b.getInt((int) p + 4) & 0xFFFFFFFFL;
+            p += 8 + tam + (tam & 1);
+        }
+        return n;
     }
 }

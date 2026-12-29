@@ -63,7 +63,7 @@ final class Conversor {
         int duracion = Math.min(finMs - inicioMs, MAX_MS);
         int total = Math.max(2, Math.round(duracion * CUADROS_POR_SEGUNDO / 1000f));
         List<Bitmap> cuadros = new ArrayList<>(total);
-        try (MediaMetadataRetriever r = new CerrableRetriever()) {
+        try (CerrableRetriever r = new CerrableRetriever()) {
             r.setDataSource(c, video);
             for (int i = 0; i < total; i++) {
                 long us = (inicioMs + (long) duracion * i / total) * 1000L;
@@ -81,14 +81,30 @@ final class Conversor {
         int[][] intentos = {{1, 60}, {1, 35}, {1, 18}, {2, 30}, {2, 12}, {3, 8}, {4, 2}};   // salto, calidad
         for (int i = 0; i < intentos.length; i++) {
             byte[] datos = Webp.animar(cuadros, duracion, intentos[i][0], intentos[i][1]);
+            if (Webp.cuadros(datos) < 2) {
+                marcar(cuadros);
+                datos = Webp.animar(cuadros, duracion, intentos[i][0], intentos[i][1]);
+            }
             avance.en(70 + 25 * (i + 1) / intentos.length);
             if (datos.length <= MAX_ANIMADO) return datos;
         }
         throw new IOException("El video tiene demasiado movimiento. Prueba con un fragmento más corto");
     }
 
+    /**
+     * Un video quieto acaba en un solo cuadro y WhatsApp rechazaría el paquete entero.
+     * Cambiar apenas la transparencia de una esquina, sin que se note, mantiene dos cuadros.
+     */
+    private static void marcar(List<Bitmap> cuadros) {
+        for (int i = cuadros.size() / 2; i < cuadros.size(); i++) {
+            Bitmap b = cuadros.get(i);
+            int color = b.getPixel(0, 0);
+            b.setPixel(0, 0, (color & 0xFFFFFF) | (color >>> 24 < 128 ? 1 : 254) << 24);
+        }
+    }
+
     static Bitmap cuadroEn(Context c, Uri video, int ms) throws IOException {
-        try (MediaMetadataRetriever r = new CerrableRetriever()) {
+        try (CerrableRetriever r = new CerrableRetriever()) {
             r.setDataSource(c, video);
             Bitmap b = r.getScaledFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, 960, 960);
             if (b == null) throw new IOException("No se pudo leer el video");
@@ -98,7 +114,7 @@ final class Conversor {
 
     /** Duración en milisegundos de un video o un audio. */
     static int duracion(Context c, Uri uri) throws IOException {
-        try (MediaMetadataRetriever r = new CerrableRetriever()) {
+        try (CerrableRetriever r = new CerrableRetriever()) {
             r.setDataSource(c, uri);
             String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             return d == null ? 0 : Integer.parseInt(d);

@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
-/** Usa prueba.mp4 (12 s, con sonido), creado por ffmpeg antes de compilar. */
+/** Usa prueba.mp4 (12 s, con sonido) y quieto.mp4 (4 s sin movimiento), creados por ffmpeg antes de compilar. */
 @RunWith(AndroidJUnit4.class)
 public class ConversionTest {
     private Context c;
@@ -37,11 +37,15 @@ public class ConversionTest {
     @Before
     public void preparar() throws Exception {
         c = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        File f = new File(c.getCacheDir(), "prueba.mp4");
-        try (InputStream in = InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("prueba.mp4")) {
+        video = copiar("prueba.mp4");
+    }
+
+    private Uri copiar(String nombre) throws Exception {
+        File f = new File(c.getCacheDir(), nombre);
+        try (InputStream in = InstrumentationRegistry.getInstrumentation().getContext().getAssets().open(nombre)) {
             Files.copy(in, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
-        video = Uri.fromFile(f);
+        return Uri.fromFile(f);
     }
 
     private File sonido() throws Exception {
@@ -106,5 +110,11 @@ public class ConversionTest {
     public void laFotoFijaCabe() throws Exception {
         byte[] webp = Conversor.fijo(Conversor.encuadrar(Conversor.cuadroEn(c, video, 3000), new RectF(0, 0, 1, 1)));
         assertTrue(webp.length <= Conversor.MAX_FIJO);
+    }
+
+    @Test
+    public void elVideoQuietoSigueSiendoAnimado() throws Exception {
+        byte[] webp = Conversor.animado(c, copiar("quieto.mp4"), 0, 3900, new RectF(0, 0, 1, 1), n -> { });
+        assertTrue("cuadros " + Webp.cuadros(webp), Webp.cuadros(webp) >= 2);
     }
 }

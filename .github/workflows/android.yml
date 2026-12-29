@@ -7,37 +7,68 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - name: Video de prueba
+      - name: Videos de prueba
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq ffmpeg webp
-          mkdir -p android/app/src/androidTest/assets
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          d=android/app/src/androidTest/assets; mkdir -p $d
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=720x1280:r=30:d=12 -f lavfi -i sine=440:d=12 \
-            -pix_fmt yuv420p -c:v libx264 -c:a aac android/app/src/androidTest/assets/prueba.mp4
+            -pix_fmt yuv420p -c:v libx264 -c:a aac $d/prueba.mp4
+          ffmpeg -loglevel error -f lavfi -i color=orange:s=720x720:r=30:d=4 -f lavfi -i sine=440:d=4 \
+            -pix_fmt yuv420p -c:v libx264 -c:a aac $d/quieto.mp4
       - name: Compilar
         working-directory: android
         run: gradle --no-daemon assembleDebug assembleDebugAndroidTest lintDebug
       - name: Procesadores incluidos
-        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep '\.so$'
+        run: |
+          for x in arm64-v8a armeabi-v7a x86_64 x86; do
+            unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep "lib/$x/libwebp_jni.so"
+          done
       - uses: actions/upload-artifact@v4
         with: { name: stickers-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: para-probar
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android/app/src/androidTest/assets/prueba.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lint, path: android/app/build/reports/lint-results-debug.txt, if-no-files-found: ignore }
+  probar:
+    name: Probar (Android ${{ matrix.android }})
+    needs: apk
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 9, api: 28 }
+          - { android: 14, api: 34 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: para-probar, path: android/app }
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg webp
       - name: Activar la aceleración del emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Probar en Android 14
+      - name: Probar
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           script: bash android/probar.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: resultados, path: resultados/, if-no-files-found: ignore }
+        with: { name: "resultados-android-${{ matrix.android }}", path: resultados/, if-no-files-found: ignore }

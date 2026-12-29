@@ -1,7 +1,7 @@
 name: Instaladores
 on:
   push:
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "android/**", ".github/workflows/android.yml"]
 permissions:
   contents: read
 jobs:

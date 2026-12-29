@@ -2,6 +2,7 @@ package io.github.metlxero.stickers;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -24,7 +25,7 @@ final class Ui {
         v.setText(t);
         v.setTextSize(sp);
         v.setTextColor(color);
-        if (fuerte) v.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        if (fuerte) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return v;
     }
 
