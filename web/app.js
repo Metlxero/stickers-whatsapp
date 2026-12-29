@@ -5,7 +5,8 @@ const video = $('video'), image = $('image'), box = $('box');
 
 let item = null;          // lo que devolvió el servidor
 let start = 0, end = 0;   // fragmento, en segundos
-let crop = null;          // {x, y, w, h} en fracciones de la imagen
+let crop = null;          // {x, y, w, h} en fracciones; siempre existe mientras hay algo abierto
+let square = false;       // mantener el recorte cuadrado
 let looping = false;
 let loadToken = 0;        // descarta respuestas de una carga anterior
 
@@ -104,10 +105,7 @@ function openEditor(data) {
   } else {
     image.src = fileUrl('vista');
   }
-  crop = null;
-  $('size').value = 100;
-  document.querySelector('[name=frame][value=fit]').checked = true;
-  drawCrop();
+  resetCrop();
 }
 
 /* Fragmento: mover un extremo arrastra el otro si hace falta */
@@ -171,51 +169,82 @@ function drawHead() {
 }
 requestAnimationFrame(drawHead);
 
-/* Encuadre */
-function sizeCrop(percent, cx = 0.5, cy = 0.5) {
-  const side = Math.min(item.width, item.height) * percent / 100;
-  const w = side / item.width, h = side / item.height;
-  crop = { w, h, x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h) };
+/* Recorte de la imagen */
+const SMALLEST = 0.08;   // lado mínimo, respecto al lado corto de la imagen
+const isFull = () => crop.w > 0.999 && crop.h > 0.999;
+
+function resetCrop() {
+  square = false;
+  document.querySelector('[name=shape][value=free]').checked = true;
+  crop = { x: 0, y: 0, w: 1, h: 1 };
+  drawCrop();
 }
 function drawCrop() {
-  box.hidden = $('size-row').hidden = !crop;
-  if (!crop) return;
   for (const [prop, v] of [['left', crop.x], ['top', crop.y], ['width', crop.w], ['height', crop.h]]) {
     box.style[prop] = `${v * 100}%`;
   }
-  $('size').setAttribute('aria-valuetext', `${$('size').value} por ciento`);
+  $('full').disabled = isFull();
 }
-function moveCrop(x, y) {
-  crop.x = clamp(x, 0, 1 - crop.w);
-  crop.y = clamp(y, 0, 1 - crop.h);
+function moveCrop(from, dx, dy) {
+  crop = { ...from, x: clamp(from.x + dx, 0, 1 - from.w), y: clamp(from.y + dy, 0, 1 - from.h) };
   drawCrop();
 }
-function resize(percent) {
-  $('size').value = percent;
-  sizeCrop(+$('size').value, crop.x + crop.w / 2, crop.y + crop.h / 2);
+/* dirX y dirY dicen qué borde se mueve: -1 izquierda o arriba, 1 derecha o abajo, 0 ninguno */
+function resizeCrop(from, dirX, dirY, dx, dy) {
+  const { width: W, height: H } = item, min = Math.min(W, H) * SMALLEST;
+  let l = from.x * W, t = from.y * H, r = l + from.w * W, b = t + from.h * H;
+  dx *= W; dy *= H;
+  if (square) {
+    const grow = Math.max(dirX ? dirX * dx : -Infinity, dirY ? dirY * dy : -Infinity);
+    const room = Math.min(dirX < 0 ? r : dirX > 0 ? W - l : W, dirY < 0 ? b : dirY > 0 ? H - t : H);
+    const side = clamp(r - l + grow, min, room);
+    l = dirX < 0 ? r - side : dirX > 0 ? l : clamp((l + r - side) / 2, 0, W - side);
+    t = dirY < 0 ? b - side : dirY > 0 ? t : clamp((t + b - side) / 2, 0, H - side);
+    r = l + side; b = t + side;
+  } else {
+    if (dirX < 0) l = clamp(l + dx, 0, r - min);
+    if (dirX > 0) r = clamp(r + dx, l + min, W);
+    if (dirY < 0) t = clamp(t + dy, 0, b - min);
+    if (dirY > 0) b = clamp(b + dy, t + min, H);
+  }
+  crop = { x: l / W, y: t / H, w: (r - l) / W, h: (b - t) / H };
   drawCrop();
 }
-for (const radio of document.querySelectorAll('[name=frame]')) {
+/* El mayor cuadrado que cabe dentro del recorte actual */
+function makeSquare() {
+  const w = crop.w * item.width, h = crop.h * item.height, side = Math.min(w, h);
+  crop = {
+    x: crop.x + (w - side) / 2 / item.width, y: crop.y + (h - side) / 2 / item.height,
+    w: side / item.width, h: side / item.height,
+  };
+  drawCrop();
+}
+for (const radio of document.querySelectorAll('[name=shape]')) {
   radio.addEventListener('change', () => {
-    if (radio.value === 'crop') sizeCrop(+$('size').value); else crop = null;
-    drawCrop();
+    square = radio.value === 'square';
+    if (square) makeSquare();
   });
 }
-$('size').addEventListener('input', (e) => resize(e.target.value));
+$('full').addEventListener('click', resetCrop);
+
+const direction = (el) => el.dataset.dir?.split(',').map(Number);
 box.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  const dir = direction(e.target), from = { ...crop }, px = e.clientX, py = e.clientY;
   const stage = $('stage').getBoundingClientRect();
-  const from = { px: e.clientX, py: e.clientY, x: crop.x, y: crop.y };
-  box.setPointerCapture(e.pointerId);
-  box.onpointermove = (m) => moveCrop(from.x + (m.clientX - from.px) / stage.width, from.y + (m.clientY - from.py) / stage.height);
-  box.onlostpointercapture = () => { box.onpointermove = null; };
+  e.target.setPointerCapture(e.pointerId);
+  e.target.onpointermove = (m) => {
+    const dx = (m.clientX - px) / stage.width, dy = (m.clientY - py) / stage.height;
+    if (dir) resizeCrop(from, ...dir, dx, dy); else moveCrop(from, dx, dy);
+  };
+  e.target.onlostpointercapture = () => { e.target.onpointermove = null; };
 });
 box.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 0.05 : 0.01;
   const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-  if (move) moveCrop(crop.x + move[0], crop.y + move[1]);
-  else if (e.key === '+') resize(+$('size').value + 2);
-  else if (e.key === '-') resize(+$('size').value - 2);
-  else return;
+  if (!move) return;
+  const dir = direction(e.target);
+  if (dir) resizeCrop({ ...crop }, ...dir, ...move); else moveCrop({ ...crop }, ...move);
   e.preventDefault();
 });
 
@@ -226,7 +255,7 @@ $('make').addEventListener('click', async () => {
   $('make').disabled = $('reset').disabled = true;
   say('make-status', 'Creando el sticker. Los fragmentos largos tardan más…');
   try {
-    const out = await post(`/api/items/${current.id}/make`, JSON.stringify({ start, end, crop }));
+    const out = await post(`/api/items/${current.id}/make`, JSON.stringify({ start, end, crop: isFull() ? null : crop }));
     say('make-status', '');
     showResults(out, asked);
   } catch (e) {

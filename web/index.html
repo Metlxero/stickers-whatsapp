@@ -38,7 +38,16 @@
       <div id="stage">
         <video id="video" playsinline hidden></video>
         <img id="image" alt="Imagen cargada" hidden>
-        <div id="box" tabindex="0" role="group" aria-label="Encuadre. Muévelo con las flechas y cambia el tamaño con más y menos." hidden></div>
+        <div id="box" tabindex="0" role="group" aria-label="Recorte de la imagen. Muévelo con las flechas.">
+          <button type="button" data-dir="0,-1" aria-label="Borde de arriba"></button>
+          <button type="button" data-dir="1,0" aria-label="Borde derecho"></button>
+          <button type="button" data-dir="0,1" aria-label="Borde de abajo"></button>
+          <button type="button" data-dir="-1,0" aria-label="Borde izquierdo"></button>
+          <button type="button" data-dir="-1,-1" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" data-dir="1,-1" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" data-dir="1,1" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" data-dir="-1,1" tabindex="-1" aria-hidden="true"></button>
+        </div>
       </div>
       <p id="author" class="note"></p>
     </div>
@@ -64,12 +73,13 @@
       </fieldset>
 
       <fieldset>
-        <legend>Encuadre</legend>
+        <legend>Recorte de la imagen</legend>
+        <p class="note">Arrastra los bordes sobre la imagen para quitar lo que no quieras. Arrastra el centro para mover el recorte.</p>
         <div class="choices">
-          <label><input type="radio" name="frame" value="fit" checked><span>Completo</span></label>
-          <label><input type="radio" name="frame" value="crop"><span>Recorte cuadrado</span></label>
+          <label><input type="radio" name="shape" value="free" checked><span>Libre</span></label>
+          <label><input type="radio" name="shape" value="square"><span>Cuadrado</span></label>
+          <button id="full" type="button" class="quiet" disabled>Quitar recorte</button>
         </div>
-        <label id="size-row" hidden>Tamaño del recorte <input id="size" type="range" min="20" max="100" step="1" value="100"></label>
       </fieldset>
 
       <button id="make" type="button" class="primary big">Crear sticker</button>
