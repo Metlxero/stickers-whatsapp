@@ -4,7 +4,7 @@ Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con 
 
 ## Instalar
 
-[Descarga el ZIP](https://github.com/Metlxero/stickers-whatsapp/archive/refs/heads/pagina-local.zip). El mismo sirve para todos: el instalador detecta tu procesador.
+Descarga el de tu computadora: [Mac](https://github.com/Metlxero/stickers-whatsapp/releases/latest/download/Stickers-para-Mac.zip) o [Windows](https://github.com/Metlxero/stickers-whatsapp/releases/latest/download/Stickers-para-Windows.zip). El instalador detecta tu procesador.
 
 | Computadora | Versión mínima |
 | --- | --- |
@@ -14,10 +14,9 @@ Convierte videos, fotos, GIF y enlaces de TikTok en stickers para WhatsApp, con 
 
 ### Windows
 
-1. Haz clic derecho en el ZIP y elige **Extraer todo**.
-2. En la carpeta nueva, haz doble clic en **Instalar en Windows**.
-3. Si aparece «Windows protegió su PC», pulsa **Más información** y **Ejecutar de todas formas**.
-4. Al terminar, abre **Stickers WhatsApp** desde el escritorio. Para apagarlo, cierra su ventana negra.
+1. Abre el ZIP y haz doble clic en **Instalar en Windows**.
+2. Si aparece «Windows protegió su PC», pulsa **Más información** y **Ejecutar de todas formas**.
+3. Al terminar se abre sola. Después la encuentras en el escritorio. Para apagarlo, cierra su ventana negra.
 
 No pide permisos de administrador. Descarga unos 150 MB y lo guarda todo en `%LOCALAPPDATA%\Stickers WhatsApp`. Para desinstalarlo, borra esa carpeta y los accesos directos del escritorio y del menú Inicio.
 
